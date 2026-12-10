@@ -35,6 +35,10 @@ export const server = createServer(async (req, res) => {
     if (pathname.split('/').some(part => part.startsWith('.'))) { res.writeHead(404); return res.end(); }
     if (vendored.has(pathname)) { try { const data = await readFile(vendored.get(pathname)); res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : data); } catch {} }
     if (pathname === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(req.method === 'HEAD' ? undefined : '{"ok":true}'); }
+    if (pathname === '/auth-config.js' && clerkHost) {
+      res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : `export default ${JSON.stringify({publishableKey:process.env.CLERK_PUBLISHABLE_KEY})};\n`);
+    }
     const path = resolve(root, '.' + (pathname.endsWith('/') ? `${pathname}index.html` : pathname));
     if (!path.startsWith(root.endsWith(sep) ? root : root + sep) || !types[extname(path)]) { res.writeHead(404); return res.end(req.method === 'HEAD' ? undefined : 'Not found'); }
     const canonical = await realpath(path);

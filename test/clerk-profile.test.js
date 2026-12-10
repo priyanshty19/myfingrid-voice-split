@@ -192,9 +192,30 @@ test('sign-in: the profile is fetched with the Clerk session token, and errors k
 test('the CSP allows Clerk and Turnstile, no inline code, and vercel.json matches the local server', () => {
   const policy = contentSecurityPolicy(), vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.equal(vercel.headers[0].headers.find(h => h.key === 'Content-Security-Policy').value, policy);
-  assert.match(policy, /script-src 'self' https:\/\/\*\.clerk\.accounts\.dev https:\/\/challenges\.cloudflare\.com;/);
+  assert.match(policy, /script-src 'self' https:\/\/\*\.clerk\.accounts\.dev https:\/\/clerk\.voicesplit\.myfingrid\.com https:\/\/challenges\.cloudflare\.com;/);
   assert.match(policy, /frame-src https:\/\/challenges\.cloudflare\.com;/);
   assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
   assert.match(contentSecurityPolicy('clerk.example.in'), /connect-src [^;]* https:\/\/clerk\.example\.in;/);
   assert.ok(vercel.functions['api/profile.js']);
+});
+
+test('closing sign-in cancels late code preparation and verification without activating a session', async () => {
+  const clerk = fakeClerk(); let finish;
+  const create = clerk.client.signIn.create;
+  clerk.client.signIn.create = async args => { const resource = await create(args); resource.prepareFirstFactor = () => new Promise(resolve => { finish = resolve; }); return resource; };
+  const account = createAccount({ clerk }), pending = account.sendCode('asha@example.test');
+  await new Promise(resolve => setImmediate(resolve)); account.cancelCode(); finish(); await assert.rejects(pending, /cancelled/);
+  assert.equal(account.waitingForCode, false);
+  const other = fakeClerk(), createOther = other.client.signIn.create;
+  other.client.signIn.create = async args => { const resource = await createOther(args); resource.attemptFirstFactor = () => new Promise(resolve => { finish = resolve; }); return resource; };
+  const next = createAccount({ clerk: other }); await next.sendCode('asha@example.test'); const verifying = next.verifyCode('123456'); next.cancelCode(); finish({ status: 'complete', createdSessionId: 'sess_1' });
+  await assert.rejects(verifying, /cancelled/); assert.equal(next.signedIn, false);
+});
+
+test('a token arriving after an account switch cannot send profile or UPI input as the new person', async () => {
+  let finish,calls=0;
+  const clerk={user:{id:'user_A'},session:{getToken:()=>new Promise(resolve=>{finish=resolve;})}};
+  const account=createAccount({clerk,fetcher:async()=>{calls++;return Response.json({});}});
+  const saving=account.saveUpi('asha@ybl');clerk.user={id:'user_B'};clerk.session={getToken:async()=> 'other'};finish('old');
+  await assert.rejects(saving,/account changed/);assert.equal(calls,0);
 });

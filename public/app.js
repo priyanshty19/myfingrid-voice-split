@@ -4,6 +4,8 @@ import { dueOccurrences, nextDueDate, commitRecurring, updateRecurring, skipOccu
 import { accountEnabled, loadClerk, createAccount } from './account.js';
 import { normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem } from './profile-rules.js';
 import { normalizeUpi, upiProblem } from './upi-rules.js';
+import { createPaymentQr } from './payment-qr.js';
+import { createAccessGate } from './access-gate.js';
 import { createReceiptReview } from './receipt-review.js';
 import { createReceiptScanner, shrinkImage } from './receipt-scan.js';
 import { preferencesFor, rememberPreferences } from './meal-preferences.js';
@@ -29,12 +31,12 @@ import { parseMoney } from './numbers.js';
 import { mountSplitEditor, editorState } from './split-editor.js';
 import { wordRoles, WORD_ROLES } from './word-roles.js';
 import { addMemberNames } from './member-entry.js';
-import { load, persist, reset, STORAGE_KEY } from './storage.js';
+import { load, persist as persistLedger, reset as resetLedger, STORAGE_KEY } from './storage.js';
 import { MODES, loadMode, saveMode, modeCommand } from './mode.js';
 import { LocalKhataStore, CloudKhataStore, KHATA_KEY, KHATA_CLOUD_KEY } from './khata/khata-store.js';
 import { createShopClient } from './khata/shop-client.js';
 import { createKhataScreen } from './khata/khata-screen.js';
-import { coachDone, startCoachTour } from './coach-marks.js';
+import { startCoachTour } from './coach-marks.js';
 
 const $ = id => document.getElementById(id);
 const storage = { removeItem: key => window.localStorage.removeItem(key), getItem: key => window.localStorage.getItem(key), setItem: (key, value) => window.localStorage.setItem(key, value) };
@@ -53,9 +55,12 @@ function element(tag, text, className) {
   return node;
 }
 function openDialog(dialog, event) {
+  if(!account?.signedIn&&dialog.id!=='signInDialog'){void openAccount(event);return;}
   dialog.showModal();
   if (event?.detail && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) dialog.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'cubic-bezier(.22,1,.36,1)'});
 }
+function persist(...args){if(!account?.signedIn)throw Error('Sign in before saving.');return persistLedger(...args);}
+function reset(...args){if(!account?.signedIn)throw Error('Sign in before resetting.');return resetLedger(...args);}
 // A non-equal split notes what each person was given (“said ₹500”, “60%”, “2 shares”, “the rest”); assumed parts
 // are flagged. “said” only when the values came from the user's words.
 function sharesIn(container, shares, group, split = null, assumed = [], spoken = false) {
@@ -387,6 +392,7 @@ function handle(action={}) {
   if(action.save)saveExpense(action.draft);
 }
 function startEntry(event, expense=null,showDialog=true) {
+  if(!account?.signedIn){void openAccount(event);return false;}
   aiRunner.cancel();$('aiInterpretationStatus').textContent='';
   entryRaw=snapshot.raw;manualDirty=false;draft=null;editingPreview=false;
   flow=new WorkspaceFlow({state,groups:state.groups,contextGroup:document.body.dataset.view==='groups'&&document.body.dataset.groupOpen==='true',groupId:expense?.groupId || activeGroup.id,actors,requestId:crypto.randomUUID(),expense,language,due:expense?[]:dueOccurrences(state)});
@@ -453,6 +459,7 @@ $('transcriptForm').onsubmit=event=>{
 };
 $('transcript').oninput=()=>{if(!flow||saving)return;heardHindi=showHindi('transcriptHindi',$('transcript').value);aiRunner.cancel();speech.stop();flow.invalidate();flow.wordsChanged=true;flow.message='Words changed. Continue to update the preview before saving.';showFlow();};
 function startMicrophone(){
+  if(!account?.signedIn){void openAccount();return false;}
   if(!flow||saving||aiRunner.busy)return false;
   if(!micConsent){$('micPrivacy').hidden=false;return false;}
   if(flow.workspaceAction&&$('voiceMemberInput').value.trim()&&!addVoiceMembers())return false;
@@ -698,11 +705,12 @@ function showKhata(){
 function applyMode(){
   document.body.dataset.mode=appMode;
   for(const button of document.querySelectorAll('[data-mode-option]'))button.setAttribute('aria-pressed',String(button.dataset.modeOption===appMode));
-  if(appMode==='khata')showKhata();
+  if(appMode==='khata'&&account?.signedIn)showKhata();
 }
 // Mode is remembered per device. It never changes while a draft is open or saving: the entry dialog is modal,
 // and the voice command is refused by WorkspaceFlow until the draft is finished or cancelled.
 function setMode(mode){
+  if(!account?.signedIn){void openAccount();return false;}
   if(saving||pageCapture.active||!Object.hasOwn(MODES,mode))return false;
   const changed=mode!==appMode;appMode=mode;saveMode(storage,mode);applyMode();
   $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent=changed?`Switched to ${MODES[mode].label}.`:`Already in ${MODES[mode].label}.`;
@@ -712,9 +720,8 @@ function setMode(mode){
 for(const button of document.querySelectorAll('[data-mode-option]'))button.addEventListener('click',()=>setMode(button.dataset.modeOption));
 applyMode();
 refresh();showGroups();
-// First visit: a short tour of the main controls once the page has laid out (coach-marks.js). About replays it.
-const tour=()=>startCoachTour(document,{storage});
-if(!coachDone(storage)){if(document.readyState==='complete')tour();else window.addEventListener('load',tour,{once:true});}
+// The workspace tour is available from About after sign-in; the landing page needs no tour.
+const tour=()=>account?.signedIn?startCoachTour(document,{storage}):null;
 $('replayTour').onclick=()=>{$('aboutDialog').close();tour();};
 
 for (const id of ['expenseDialog','aboutDialog','groupDialog']) $(id).addEventListener('cancel',event=>{if(saving)event.preventDefault();});
@@ -726,6 +733,7 @@ function cloudStatus(status){
   $('restoreCloud').hidden=status!=='conflict';
 }
 async function startCloud(){
+  if(!account?.signedIn)return;
   if(cloudConnecting)return;const before=load(storage).raw;cloudConnecting=true;cloudStatus('connecting');
   try{cloud=await connectCloud(storage,cloudStatus,()=>{
     snapshot=load(storage);refresh();
@@ -741,8 +749,7 @@ $('confirmCloudRestore').onclick=async()=>{
   catch{$('cloudStatus').textContent='Cloud restore was interrupted. Load the latest local data and retry backup.';}
   finally{saving=false;$('confirmCloudRestore').disabled=false;}
 };
-window.addEventListener('online',()=>cloud?void cloud.sync():void startCloud());
-cloudReady=startCloud();
+window.addEventListener('online',()=>{if(account?.signedIn)cloud?void cloud.sync():void startCloud();});
 
 let groupMembers=[];
 function renderGroupMembers(){
@@ -1052,18 +1059,23 @@ $('manualExpense').onclick=()=>{if(!flow||saving||flow.dirty||flow.pending)retur
 // Split profile. Signing in or out never changes what is saved on this device. Your @username shows beside the
 // member you are Adding as, in member lists and split pickers; other members are names only.
 function showAccount(){
-  const button=$('accountButton');button.hidden=!accountEnabled;
-  if(!accountEnabled)return;
+  const button=$('accountButton');button.hidden=false;
   const signedIn=Boolean(account?.signedIn);
   button.textContent=!signedIn?'Sign in':profile?.handle?`@${profile.handle}`:profile?.displayName||'Profile';
   button.dataset.nudge=String(signedIn&&Boolean(profile)&&!profile.handle);
-  button.setAttribute('aria-label',signedIn?'Profile settings':'Sign in (optional)');
+  button.setAttribute('aria-label',signedIn?'Profile settings':'Sign in');
 }
-function accountChanged(){showAccount();syncShop();if(activeGroup)render(state.groups.find(g=>g.id===activeGroup.id)||activeGroup);}
+function accountChanged(){
+  showAccount();accessGate.sync();syncShop();
+  if(!account?.signedIn)return;
+  applyMode();if(cloudEnabled&&!cloud&&!cloudConnecting)cloudReady=startCloud();
+  if(activeGroup&&document.body.dataset.groupOpen==='true')render(state.groups.find(g=>g.id===activeGroup.id)||activeGroup);
+}
 async function loadProfile(){
   try{profile=await account.profile();}
   catch(error){profile=null;$('ledgerStatus').textContent=error.message;}
   accountChanged();
+  if(profile&&!profile.handle)openProfile(true);
 }
 // Loads Clerk once; a failed load (offline, blocked) is retried by the next tap on Sign in.
 let accountLoading=null;
@@ -1073,7 +1085,7 @@ function startAccount(){
   accountLoading??=(async()=>{
     try{
       const clerk=await loadClerk();account=createAccount({clerk});
-      clerk.addListener?.(()=>{if(!account.signedIn&&profile){profile=null;accountChanged();}});
+      clerk.addListener?.(()=>{if(!account.signedIn){paymentQr.close();$('profileDialog').close();$('upiDialog').close();profile=null;accountChanged();}});
       if(account.signedIn)await loadProfile();
     }catch(error){$('ledgerStatus').textContent=error.message;}
     finally{accountLoading=null;showAccount();}
@@ -1083,83 +1095,114 @@ function startAccount(){
 function showCodeStep(on){$('emailForm').hidden=on;$('codeForm').hidden=!on;$('signInError').textContent='';}
 function openSignIn(event){
   showCodeStep(false);$('signInEmail').value='';$('signInCode').value='';
+  $('emailForm').hidden=!accountEnabled;$('signInUnavailable').hidden=accountEnabled;
   openDialog($('signInDialog'),event);$('signInEmail').focus();
 }
 async function busy(form,task,errorBox){
+  form.dataset.busy='true';
   const controls=form.querySelectorAll('button,input');for(const control of controls)control.disabled=true;errorBox.textContent='';
   try{return await task();}catch(error){errorBox.textContent=error.message;return undefined;}
-  finally{for(const control of controls)control.disabled=false;}
+  finally{for(const control of controls)control.disabled=false;form.dataset.busy='false';if(form.id==='codeForm')syncResend();}
 }
-$('accountButton').onclick=event=>{
-  if(!account){
-    if(accountLoading){$('ledgerStatus').textContent='Sign-in is still loading. Try again in a moment.';return;}
-    $('ledgerStatus').textContent='Loading sign-in…';
-    void startAccount().then(()=>{if(account)$('accountButton').click();});return;
+async function openAccount(event){
+  if(!account?.signedIn){
+    openSignIn(event);
+    if(accountEnabled&&!account){$('signInError').textContent='Loading sign-in…';await startAccount();$('signInError').textContent=account?'':'Could not load sign-in. Check your connection and try again.';}
+    return;
   }
-  if(account.signedIn)openProfile(false,event);else openSignIn(event);
-};
+  if(!profile){await loadProfile();if(!profile)return;}
+  if(!$('profileDialog').open)openProfile(!profile.handle,event);
+}
+$('accountButton').onclick=openAccount;
 $('closeSignIn').onclick=()=>$('signInDialog').close();
 $('signInDialog').addEventListener('close',()=>account?.cancelCode());
 $('emailForm').onsubmit=async event=>{
   event.preventDefault();
+  if(!account){$('signInError').textContent='Sign-in is still loading. Please try again.';return;}
   const email=$('signInEmail').value.trim();
   if(await busy($('emailForm'),()=>account.sendCode(email),$('signInError'))===undefined)return;
+  if(!$('signInDialog').open)return;
   showCodeStep(true);$('codeSentTo').textContent=`We sent a 6-digit code to ${email}. It may take a minute.`;$('signInCode').focus();
+  startCodeCooldown();
+};
+let resendTimer=null;
+function syncResend(){const button=$('resendCode'),remaining=Math.max(0,Math.ceil((Number(button.dataset.readyAt||0)-Date.now())/1000));button.textContent=remaining?`Resend in ${remaining}s`:'Resend code';button.disabled=remaining>0||$('codeForm').dataset.busy==='true';}
+function startCodeCooldown(){
+  clearInterval(resendTimer);$('resendCode').dataset.readyAt=String(Date.now()+30000);syncResend();
+  resendTimer=setInterval(()=>{syncResend();if(!$('resendCode').disabled)clearInterval(resendTimer);},1000);
+}
+$('signInDialog').addEventListener('close',()=>clearInterval(resendTimer));
+$('resendCode').onclick=async()=>{
+  if(await busy($('codeForm'),()=>account.sendCode($('signInEmail').value.trim()),$('signInError'))===undefined)return;
+  if(!$('signInDialog').open)return;
+  $('signInCode').value='';startCodeCooldown();$('signInCode').focus();
 };
 $('changeEmail').onclick=()=>{account.cancelCode();showCodeStep(false);$('signInEmail').focus();};
 $('codeForm').onsubmit=async event=>{
   event.preventDefault();
   if(await busy($('codeForm'),async()=>{await account.verifyCode($('signInCode').value);return true;},$('signInError'))!==true)return;
+  if(!$('signInDialog').open)return;
   $('signInDialog').close();$('ledgerStatus').textContent='Signed in. Everything on this device stays as it was.';
   await loadProfile();
-  if(profile&&!profile.handle){onboardingUpi=true;openProfile(true);}
-  else if(profile)void offerUpi();
 };
+let profileOnboarding=false;
 function openProfile(onboarding,event){
-  $('profileTitle').textContent=onboarding?'Choose your @username':'Your profile';
+  profileOnboarding=onboarding;
+  $('profileTitle').textContent=onboarding?'Make it yours':'Your profile';$('profileEyebrow').textContent=onboarding?'WELCOME TO VOICE SPLIT':'YOUR ACCOUNT';
   $('profileName').value=profile?.displayName??'';$('profileHandle').value=profile?.handle??'';
-  $('profileError').textContent='';$('profileLater').hidden=!onboarding;
+  $('profileError').textContent='';$('profileHandle').required=onboarding;$('profileSave').textContent=onboarding?'Start using Voice Split':'Save profile';
+  $('onboardingUpiRow').hidden=!onboarding;$('onboardingUpiInput').value='';$('receivePayment').hidden=true;
+  $('profileNameRow').hidden=onboarding;
   $('upiRow').hidden=onboarding;if(!onboarding)void showUpi();
   openDialog($('profileDialog'),event);(onboarding||!profile?.handle?$('profileHandle'):$('profileName')).focus();
 }
 $('closeProfile').onclick=()=>$('profileDialog').close();
-$('profileLater').onclick=()=>{$('profileDialog').close();$('ledgerStatus').textContent='You can choose a username any time from your profile.';};
 $('profileForm').onsubmit=async event=>{
   event.preventDefault();
   const name=normalizeDisplayName($('profileName').value),handle=normalizeHandle($('profileHandle').value),fields={};
+  if(profileOnboarding&&!handle){$('profileError').textContent='Choose a username to finish setting up your account.';$('profileHandle').focus();return;}
+  const upiId=profileOnboarding?normalizeUpi($('onboardingUpiInput').value):'';
+  if(upiId&&upiProblem(upiId)){$('profileError').textContent=upiProblem(upiId);$('onboardingUpiInput').focus();return;}
   if(name&&name!==profile?.displayName){const problem=displayNameProblem(name);if(problem){$('profileError').textContent=problem;$('profileName').focus();return;}fields.displayName=name;}
   if(handle&&handle!==profile?.handle){const problem=handleProblem(handle);if(problem){$('profileError').textContent=problem;$('profileHandle').focus();return;}fields.handle=handle;}
-  if(!Object.keys(fields).length){$('profileDialog').close();return;}
-  let field=null;
-  const saved=await busy($('profileForm'),()=>account.saveProfile(fields).catch(error=>{field=error.field;throw error;}),$('profileError'));
+  let field=null;const owner=profile?.id;
+  const saved=await busy($('profileDialog'),async()=>{
+    let updated=profile;
+    try{if(Object.keys(fields).length)updated=await account.saveProfile(fields);}
+    catch(error){field=error.field;throw error;}
+    if(!account?.signedIn||profile?.id!==owner)throw Error('Your account changed. Please try again.');
+    profile=updated;
+    if(upiId)try{await account.saveUpi(upiId);}catch(error){field='upiId';throw Error('Username saved. Your UPI ID could not be saved. Retry, or leave it blank to continue.');}
+    if(!account?.signedIn||profile?.id!==owner)throw Error('Your account changed. Please try again.');
+    return profile;
+  },$('profileError'));
   if(!saved){if(field==='handle')$('profileHandle').focus();return;}
   profile=saved;$('profileDialog').close();$('ledgerStatus').textContent='Profile saved.';accountChanged();
 };
 $('signOut').onclick=async()=>{
-  await busy($('profileForm'),()=>account.signOut(),$('profileError'));
+  if(await busy($('profileForm'),async()=>{await account.signOut();return true;},$('profileError'))!==true)return;
+  paymentQr.close();
   profile=null;$('profileDialog').close();
   $('ledgerStatus').textContent=leaveShop()?'Signed out. Your shop stays on your account; its copy on this device was removed.':'Signed out. Everything on this device stays as it was.';accountChanged();
 };
-// Optional UPI ID (upi-rules.js, /api/upi): offered once after the first sign-in (skippable), and added, changed,
+// Optional UPI ID (upi-rules.js, /api/upi): collected during onboarding, and added, changed,
 // shown or removed from Profile Settings. It is masked unless the owner taps Show, is never prefilled into a form,
 // and is never part of the ledger, voice words or AI requests. Nothing here pays, requests money or settles.
-let onboardingUpi=false,upiTimer=null;
+let upiTimer=null;
 function renderUpi(upi){
   clearTimeout(upiTimer);
   $('upiMasked').textContent=!upi?'Not added':upi.unreadable?'Saved, but it can’t be read now. Remove it and add it again.':upi.masked;
   $('upiShow').hidden=!upi?.masked;$('upiShow').textContent='Show';
   $('upiRemove').hidden=!upi;$('upiEdit').textContent=upi?'Change':'Add';$('upiEdit').hidden=false;
   $('upiMasked').dataset.masked=upi?.masked??'';
+  $('receivePayment').hidden=!upi?.masked;
 }
 async function showUpi(){
+  const owner=profile?.id;
   for(const id of ['upiShow','upiEdit','upiRemove'])$(id).hidden=true;
   $('upiMasked').textContent='Checking…';
-  try{renderUpi(await account.upi());}
+  try{const value=await account.upi();if(profile?.id===owner&&account?.signedIn&&$('profileDialog').open)renderUpi(value);}
   catch(error){$('upiMasked').textContent=error.status===503?'UPI IDs aren’t set up on this site yet.':error.message;}
-}
-async function offerUpi(){
-  onboardingUpi=false;
-  try{if(!(await account.upi()))openUpiDialog(true);}catch{/* Not set up on this site: nothing to offer. */}
 }
 function openUpiDialog(onboarding,event){
   $('upiTitle').textContent=onboarding||$('upiEdit').textContent==='Add'?'Add your UPI ID':'Change your UPI ID';
@@ -1172,8 +1215,8 @@ $('closeUpi').onclick=()=>$('upiDialog').close();
 $('upiSkip').onclick=()=>$('upiDialog').close();
 $('upiShow').onclick=async()=>{
   if($('upiShow').textContent==='Hide'){renderUpi({masked:$('upiMasked').dataset.masked});return;}
-  const upi=await busy($('profileDialog'),()=>account.revealUpi(),$('profileError'));
-  if(!upi?.upiId)return;
+  const owner=profile?.id,upi=await busy($('profileDialog'),()=>account.revealUpi(),$('profileError'));
+  if(!upi?.upiId||profile?.id!==owner||!account?.signedIn||!$('profileDialog').open)return;
   $('upiMasked').textContent=upi.upiId;$('upiShow').textContent='Hide';
   upiTimer=setTimeout(()=>renderUpi({masked:upi.masked}),30000);
 };
@@ -1194,6 +1237,12 @@ $('upiForm').onsubmit=async event=>{
 $('upiDialog').addEventListener('close',()=>{$('upiInput').value='';});
 $('profileDialog').addEventListener('close',()=>{
   renderUpi(null);$('upiMasked').textContent='';
-  if(onboardingUpi&&account?.signedIn)void offerUpi();
+  $('onboardingUpiInput').value='';
 });
+const paymentQr=createPaymentQr({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
+$('receivePayment').onclick=event=>void paymentQr.open(event);
+const accessGate=createAccessGate({doc:document,signedIn:()=>Boolean(account?.signedIn),requestSignIn:event=>void openAccount(event),onLock:()=>{
+  aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
+  for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='signInDialog')dialog.close();
+}});
 void startAccount();

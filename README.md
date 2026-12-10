@@ -2,6 +2,10 @@
 
 An independent, MIT-licensed voice expense-splitting prototype in development. It is separate from the private myFinGrid application.
 
+**Entry flow:** visitors see a public landing page. Sign in with an email code to open the workspace; Personal/Business controls appear only afterward, alongside the logo mark and profile button. Interactive landing actions prompt sign-in. Signing out hides the workspace and cancels active entry. Existing local records are retained. Sign-in requires a configured Clerk instance; key-free local/Docker startup still serves the landing page.
+
+For repository navigation, module ownership, API routes and storage boundaries, see the [codebase map](docs/CODEBASE_MAP.md).
+
 **Status:** the Scaler Whispr expansion ([engineering plan](docs/ENGINEERING_PLAN.md), one pull request per phase) adds a second mode. **Personal** splits group expenses equally, by exact amounts, percentages, shares or "the rest", with tip spread in proportion. **Business** keeps a fictional shop's khata: udhaar and payments by voice, simulated pay links with auto-settlement, payouts queued by voice but approved only with an app PIN, GST records, and a simulated UPI AutoPay with daily reminders. See [Business mode](#business-mode-khata) and the [demo script](docs/DEMO_SCRIPT.md). Earlier: Phase 6 adds verified private guest cloud backup in Mumbai and GitHub-connected Vercel hosting. The phone/desktop interface retains myFinGrid branding and simple group/expense navigation. Phase 4 implements English, Hindi and Hinglish expense commands, speaker selection, browser speech input. The same editable transcript works with typing, device dictation or external Wispr Flow. No embedded Wispr API, speech model download or secret key is required to open and use the main local ledger. Optional cloud backup uses anonymous Auth and a public Supabase publishable key.
 
 Choose a fictional group member, describe the expense, answer one clarification at a time, review identities and exact equal shares, then explicitly confirm. Selecting a member supplies conversational context and attribution. It does **not** authenticate that person or restrict access. Accounts, invitations and shared records remain a separate milestone.
@@ -31,7 +35,7 @@ For the judges, clone this public repo and run:
 docker compose up --build
 ```
 
-Then open `http://localhost:8080`. No keys, accounts or environment file are needed. The health endpoint is `http://localhost:8080/health`. Stop with `docker compose down`.
+Then open `http://localhost:8080`. The public landing page and health endpoint start without keys, accounts or an environment file. Workspace use requires configured Clerk sign-in. The health endpoint is `http://localhost:8080/health`. Stop with `docker compose down`.
 
 **Yes, this app can also be hosted on Vercel.** `vercel.json` selects a static site, runs `npm run build` and publishes `dist/`. Docker and Vercel use the same browser app. Vercel hosting is an additional demo URL; it does not replace the Docker setup required by the hackathon. The Node server/health endpoint are part of Docker/local startup, not the static Vercel output.
 
@@ -90,9 +94,9 @@ Where the optional Groq key is set, **Scan a bill** reads a photo of the bill in
 
 Each group has **Recurring expenses** for things like rent, Wi-Fi or a weekly dinner. A template keeps the name, how often (weekly or monthly), the start date, who shares it and how (equally, or saved percentages or shares); it never stores an amount or who paid. On each due date the group shows one draft marked *Awaiting payment details*. It changes no balance until you say who paid and how much (“Shivam paid ₹1,200 for Wi-Fi”, or tap **Add who paid**) and confirm the usual preview. You can skip one date, pause and resume (missed dates don’t pile up), or edit a template; edits apply from today on and saved expenses keep their split.
 
-## Sign-in (optional)
+## Sign-in and onboarding
 
-Voice Split works without an account. When the site is set up with Clerk, **Sign in** (top right) sends a 6-digit code to your email; Clerk handles the sign-in and session. After signing in you can choose an **@username** (or skip and choose one later in your profile). It is how people can tell you apart in Voice Split, separate from your sign-in email, Splitwise or UPI ID, and it shows beside the member you are adding as. Signing in or out never changes what is saved on your device.
+The landing page is public; workspace actions require a Clerk session. **Sign in** (top right) sends a 6-digit code to your email for either sign-in or sign-up. New or unfinished profiles choose a required **@username** and may add an optional UPI ID on the same setup screen. The username identifies you in Voice Split, separate from your sign-in email, Splitwise or UPI ID, and shows beside the member you are adding as. Signing out hides the workspace and preserves saved local records.
 
 You can also add an optional **UPI ID** (like `username@okaxis`) so people can pay you back in their own UPI app. You can skip it, or add, change, show or remove it later in your profile. It is stored encrypted and shown masked. Voice Split doesn't check that it's yours, never sends or requests money with it, and never marks anything as paid.
 
@@ -114,7 +118,9 @@ The deterministic algorithm produces at most one fewer payment than the number o
 
 The live configured build uses a dedicated Supabase project in **Mumbai (`ap-south-1`)**. Vercel’s function region is **Mumbai (`bom1`)**; static assets still use Vercel’s global CDN, and browser speech services do not offer an app-controlled India-only processing guarantee.
 
-There is no login screen. A persisted anonymous Auth session owns one private ledger snapshot, protected by `auth.uid()` row-level policies. Another guest cannot read/change it. Choosing Priya/Rahul affects attribution only and does not grant cloud access. Clearing browser data or switching browser/device loses the guest session’s access; real sign-in/invitations/shared groups are a separate milestone.
+Clerk sign-in opens the workspace. A separate persisted anonymous Supabase Auth session owns one private Personal ledger snapshot, protected by `auth.uid()` row-level policies. Another guest cannot read/change it. Choosing Priya/Rahul affects attribution only and does not grant cloud access. Personal groups remain tied to this guest browser even after Clerk sign-in; shared Personal groups are a separate milestone. Account-owned Business shops use the signed-in account instead.
+
+Use **Sign in** for both existing and new accounts: enter your email, then its 6-digit code. New or unfinished accounts choose a required Voice Split username and may add a UPI ID on the same setup screen. Returning users resume without repeating setup. In your profile, **Show my payment QR** displays your own saved UPI ID with an optional INR amount, plus a UPI-app link (and Google Pay on iPhone). Payment is authorized in the payer's app; Voice Split does not confirm payment or settle balances automatically. See [account setup and payment QR](docs/HOSTING.md#local-sign-in-and-account-onboarding) for configuration and limitations.
 
 A local confirmation saves first. The app then backs up only validated confirmed records and shows cloud status under About & privacy. Offline/failed backup does not discard local entries or claim cloud success. Reconnect/retry uploads the latest saved snapshot. Cloud versions use optimistic compare-and-swap; a conflict keeps both copies until an explicitly confirmed cloud restore. Export local JSON first. Drafts, audio and raw transcripts are not backed up.
 

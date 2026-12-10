@@ -10,27 +10,51 @@
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
 </head>
-<body data-view="groups" data-group-open="false">
-  <a class="skip" href="#main">Skip to expenses</a>
+<body data-view="groups" data-group-open="false" data-auth="signed-out">
+  <a id="skipLink" class="skip" href="#landing">Skip to content</a>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="myFinGrid Voice Split home"><img class="brand-logo" src="/assets/brand/myfingrid-mark.svg" width="56" height="56" alt=""><span><span class="brand-prefix">my</span>FinGrid<span class="brand-subtitle">VOICE SPLIT</span></span></a>
-    <div class="mode-switch" role="group" aria-label="App mode"><button type="button" data-mode-option="personal" aria-pressed="true">Personal</button><button type="button" data-mode-option="khata" aria-pressed="false">Business</button></div>
-    <span class="demo-badge"><span aria-hidden="true">●</span> Sample workspace</span>
-    <button id="accountButton" class="account-button" type="button" hidden>Sign in</button>
+    <a class="brand" href="/" aria-label="myFinGrid Voice Split home"><img class="brand-logo" src="/assets/brand/myfingrid-mark.svg" width="56" height="56" alt=""><span id="brandWordmark"><span class="brand-prefix">my</span>FinGrid<span class="brand-subtitle">VOICE SPLIT</span></span></a>
+    <div id="modeSwitch" class="mode-switch" role="group" aria-label="App mode" hidden><button type="button" data-mode-option="personal" aria-pressed="true">Personal</button><button type="button" data-mode-option="khata" aria-pressed="false">Business</button></div>
+    <button id="accountButton" class="account-button" type="button">Sign in</button>
   </header>
-  <div class="workspace">
+  <main id="landing" class="landing" tabindex="-1">
+    <section class="landing-hero" aria-labelledby="landingTitle">
+      <div class="landing-copy">
+        <p class="eyebrow">LESS TYPING. MORE LIVING.</p>
+        <h1 id="landingTitle">Shared expenses.<br><em>In your own words.</em></h1>
+        <p class="landing-intro">Dinner with friends. A weekend away. Just say who paid and who shared it. Check the split, then you’re good to go.</p>
+        <button id="landingStart" class="button primary landing-start" type="button">Sign in to get started <span aria-hidden="true">↗</span></button>
+        <p class="landing-caption">One email. One code. No password.</p>
+        <p class="landing-languages">English <span aria-hidden="true">·</span> हिंदी <span aria-hidden="true">·</span> Hinglish</p>
+      </div>
+      <button id="landingExample" class="landing-example" type="button" aria-label="Sign in to try a voice expense">
+        <span class="example-top"><span class="example-mic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 10v2a6 6 0 0 0 12 0v-2M12 18v3M9 21h6"/></svg></span><span>It starts with a sentence</span><span class="example-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+        <span class="example-quote">“I paid ₹900 for dinner.<br>Split it between Asha,<br>Kabir and me.”</span>
+        <span class="example-review"><span class="example-review-label">THE SPLIT <span>3 people · equally</span></span><span class="example-person"><span class="example-avatar">Y</span><span>You</span><strong>₹300</strong></span><span class="example-person"><span class="example-avatar">A</span><span>Asha</span><strong>₹300</strong></span><span class="example-person"><span class="example-avatar">K</span><span>Kabir</span><strong>₹300</strong></span></span>
+        <span class="example-bottom"><span aria-hidden="true">✓</span> Review first. Save when you’re ready.</span>
+      </button>
+    </section>
+    <section class="landing-benefits" aria-label="How Voice Split helps">
+      <div><span class="benefit-symbol" aria-hidden="true">“ ”</span><h2>Say it naturally</h2><p>Use English, Hindi or Hinglish.</p></div>
+      <div><span class="benefit-symbol" aria-hidden="true">÷</span><h2>See every share</h2><p>Edit names and amounts before saving.</p></div>
+      <div><span class="benefit-symbol" aria-hidden="true">₹</span><h2>Keep it together</h2><p>Expenses and balances, in one place.</p></div>
+    </section>
+    <footer class="landing-footer"><span>A little less “who owes what?”</span><span>myFinGrid Voice Split</span></footer>
+  </main>
+  <div id="workspace" class="workspace" hidden inert>
     <aside class="sidebar" aria-label="Groups">
       <p class="nav-caption">SPLIT & SHARE</p>
       <h2>Your groups <span id="groupCount"></span></h2>
       <nav id="groups" aria-label="Sample groups"></nav>
-      <p class="sidebar-footnote">Fictional people.<br>Sign-in optional. No bank connections.</p>
+      <p class="sidebar-footnote">Fictional sample groups.<br>No bank connections.</p>
     </aside>
     <main id="main" tabindex="-1">
       <p id="ledgerStatus" class="composer-notice" role="status">Fictional samples · Saved only on this device.</p>
       <button id="reloadLedger" class="text-button" hidden>Load latest saved data</button>
       <nav class="bottom-nav" aria-label="Main navigation"><button id="groupsTab" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4a3 3 0 0 1 0 6M19 20v-2a6 6 0 0 0-2-4"/></svg>Groups</button><button id="activityTab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="m6 13 4-4 3 6 3-4h2"/></svg>Activity</button><button id="aboutTab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg>About</button></nav>
       <div class="page-heading"><div class="personal-heading"><p class="eyebrow">SHARED EXPENSES, SIMPLY</p><h1 id="pageTitle">Your groups</h1></div><div class="khata-heading"><p class="eyebrow">BUSINESS खाता</p><h1>खाता</h1></div><div class="page-actions"><button id="createGroupButton" class="button">Create group</button><button id="addExpenseButton" class="button primary" aria-describedby="pageVoicePrivacy pageVoiceStatus" aria-pressed="false"><span aria-hidden="true">◉</span> <span id="pageVoiceLabel">Tap to speak</span></button></div></div>
-      <p id="pageVoicePrivacy" class="field-hint">Browser speech may send audio to an external service. Groq, when enabled, receives your words and relevant group/member names; processing may occur outside India. On first use, allow microphone access, then tap again if the prompt interrupts. <button id="typeCommand" class="text-button" type="button">Type instead</button></p>
+      <p id="pageVoicePrivacy" class="field-hint">Speak English, Hindi or Hinglish. Speech uses external services; review before saving. <button id="typeCommand" class="text-button" type="button">Type instead</button></p>
+      <details class="voice-privacy"><summary>Voice &amp; privacy</summary><p class="field-hint">Browser speech may send audio to an external service. Groq, when enabled, receives your words and relevant group/member names; processing may occur outside India. On first use, allow microphone access, then tap again if the prompt interrupts.</p></details>
       <p id="pageVoiceStatus" class="field-hint" role="status" aria-live="polite" hidden></p>
       <div id="pageVoiceWords" class="live-words" hidden><p class="eyebrow">HEARING</p><p id="pageVoiceText"></p><p id="pageVoiceHindi" class="hindi-words" lang="hi"></p></div>
       <section id="groupDirectory" class="group-directory" aria-label="Your sample groups"><p class="directory-intro">Shared expenses, in one place.</p><div id="groupCards"></div><p class="list-note">Choose a group to view expenses and balances.</p></section>
@@ -105,42 +129,48 @@
   </div>
 
   <dialog id="signInDialog" aria-labelledby="signInTitle" aria-describedby="signInNote">
-    <div class="dialog-heading"><div><p class="eyebrow">OPTIONAL</p><h2 id="signInTitle">Sign in</h2></div><button id="closeSignIn" class="icon-button" type="button" aria-label="Close sign in">×</button></div>
-    <p id="signInNote" class="field-hint">Sign in with a code sent to your email. It’s optional: without it, everything keeps working on this device as before. Sign-in is handled by Clerk.</p>
+    <div class="dialog-heading"><div><p class="eyebrow">YOUR VOICE SPLIT ACCOUNT</p><h2 id="signInTitle">Welcome</h2></div><button id="closeSignIn" class="icon-button" type="button" aria-label="Close sign in">×</button></div>
+    <p id="signInNote" class="field-hint">One email, one code. New here? We’ll help you set up your account.</p>
+    <p id="signInUnavailable" class="composer-notice" hidden>Sign-in isn’t configured in this preview. <a href="https://myfingrid-voice-split.vercel.app/" target="_blank" rel="noopener noreferrer">Open the live app</a> to continue.</p>
     <form id="emailForm">
       <label for="signInEmail">Email</label><input id="signInEmail" type="email" autocomplete="email" inputmode="email" maxlength="254" required>
-      <button class="button primary full" type="submit">Send code</button>
+      <button class="button primary full" type="submit">Continue with email</button>
     </form>
     <form id="codeForm" hidden>
       <p id="codeSentTo" class="field-hint" role="status"></p>
       <label for="signInCode">6-digit code</label><input id="signInCode" autocomplete="one-time-code" inputmode="numeric" maxlength="7" pattern="[0-9 ]*" required>
-      <button class="button primary full" type="submit">Verify and sign in</button>
+      <button class="button primary full" type="submit">Continue</button>
+      <button id="resendCode" class="text-button" type="button">Resend code</button>
       <button id="changeEmail" class="text-button" type="button">Use a different email</button>
     </form>
     <div id="clerk-captcha"></div>
     <p id="signInError" class="field-hint" role="alert"></p>
   </dialog>
   <dialog id="profileDialog" aria-labelledby="profileTitle" aria-describedby="profileNote">
-    <div class="dialog-heading"><div><p class="eyebrow">PROFILE SETTINGS</p><h2 id="profileTitle">Your profile</h2></div><button id="closeProfile" class="icon-button" type="button" aria-label="Close profile">×</button></div>
-    <p id="profileNote" class="field-hint">Your @username is how people can tell you apart in Voice Split. It isn’t your sign-in, Splitwise or UPI ID, and you can change it any time.</p>
+    <div class="dialog-heading"><div><p id="profileEyebrow" class="eyebrow">YOUR ACCOUNT</p><h2 id="profileTitle">Your profile</h2></div><button id="closeProfile" class="icon-button" type="button" aria-label="Close profile">×</button></div>
+    <p id="profileNote" class="field-hint">Your username identifies you in Voice Split. Your UPI ID is separate.</p>
     <form id="profileForm">
-      <label for="profileName">Your name</label><input id="profileName" maxlength="60" autocomplete="name">
+      <div id="profileNameRow"><label for="profileName">Your name <small>optional</small></label><input id="profileName" maxlength="60" autocomplete="name"></div>
       <label for="profileHandle">Username</label>
       <div class="handle-entry"><span aria-hidden="true">@</span><input id="profileHandle" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="handleHint"></div>
       <p id="handleHint" class="field-hint">3–20 lowercase letters, numbers or underscores.</p>
+      <div id="onboardingUpiRow" hidden>
+        <label for="onboardingUpiInput">UPI ID <small>optional</small></label><input id="onboardingUpiInput" maxlength="255" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="yourname@okaxis" aria-describedby="onboardingUpiHint">
+        <p id="onboardingUpiHint" class="field-hint">Add it to show your payment QR. You can add or change it later. Stored encrypted; check the ID in your UPI app.</p>
+      </div>
       <p id="profileError" class="field-hint" role="alert"></p>
-      <button class="button primary full" type="submit">Save profile</button>
-      <button id="profileLater" class="text-button" type="button" hidden>Not now</button>
+      <button id="profileSave" class="button primary full" type="submit">Save profile</button>
     </form>
     <section id="upiRow" class="upi-row" aria-labelledby="upiLabel">
       <div><strong id="upiLabel">UPI ID</strong> <small>optional</small><p id="upiMasked" class="field-hint">Not added</p></div>
       <div class="recurring-actions"><button id="upiShow" class="text-button" type="button" hidden>Show</button><button id="upiEdit" class="text-button" type="button">Add</button><button id="upiRemove" class="text-button" type="button" hidden>Remove</button></div>
     </section>
+    <button id="receivePayment" class="button full" type="button" hidden>Show my payment QR</button>
     <div class="profile-footer"><button id="signOut" class="text-button" type="button">Sign out</button></div>
   </dialog>
   <dialog id="upiDialog" aria-labelledby="upiTitle" aria-describedby="upiNote">
     <div class="dialog-heading"><div><p class="eyebrow">OPTIONAL</p><h2 id="upiTitle">Add your UPI ID</h2></div><button id="closeUpi" class="icon-button" type="button" aria-label="Close UPI ID">×</button></div>
-    <p id="upiNote" class="field-hint">So people can pay you back in their own UPI app. Voice Split doesn’t check that this ID is yours or that it works, never sends or requests money with it, and never marks anything as paid. It’s stored encrypted and shown masked.</p>
+    <p id="upiNote" class="field-hint">Use your own UPI ID to receive payments by QR. It’s stored encrypted and shown masked. We check the format, not bank ownership.</p>
     <form id="upiForm">
       <label for="upiInput">Your UPI ID</label><input id="upiInput" maxlength="255" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="email" placeholder="username@okaxis" aria-describedby="upiHint">
       <p id="upiHint" class="field-hint">Example: username@okaxis. Any bank or app handle after the @ is fine.</p>
@@ -148,6 +178,19 @@
       <button class="button primary full" type="submit">Save UPI ID</button>
       <button id="upiSkip" class="text-button" type="button">Skip for now</button>
     </form>
+  </dialog>
+  <dialog id="paymentQrDialog" class="payment-qr-dialog" aria-labelledby="paymentQrTitle" aria-describedby="paymentQrNote">
+    <div class="dialog-heading"><div><p class="eyebrow">RECEIVE WITH UPI</p><h2 id="paymentQrTitle">Your payment QR</h2></div><button id="closePaymentQr" class="icon-button" type="button" aria-label="Close payment QR">×</button></div>
+    <p id="paymentQrNote" class="field-hint">This QR contains your UPI ID. Let the payer scan it and check your name in their UPI app.</p>
+    <form id="paymentQrForm"><label for="paymentQrAmount">Amount (₹) <small>optional</small></label><div class="payment-amount"><input id="paymentQrAmount" inputmode="decimal" autocomplete="off" placeholder="Payer chooses"><button class="button" type="submit">Update QR</button></div></form>
+    <p id="paymentQrError" class="field-hint" role="status" aria-live="polite"></p>
+    <section id="paymentQrResult" hidden>
+      <div class="personal-qr"><svg id="paymentQrSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="UPI payment QR"></svg></div>
+      <p id="paymentQrPayee" class="payment-payee"></p><p id="paymentQrTotal" class="field-hint"></p>
+      <a id="paymentQrAny" class="button primary full" href="#">Pay with any UPI app</a>
+      <a id="paymentQrGoogle" class="button full" href="#" hidden>Open Google Pay</a>
+    </section>
+    <p class="field-hint">A compatible UPI app must be installed. Desktop users can scan with a phone. Pay and confirm in the UPI app; Voice Split does not verify payment or change balances.</p>
   </dialog>
   <dialog id="receiptDialog" class="receipt-dialog" aria-labelledby="receiptTitle" aria-describedby="receiptNote">
     <div class="dialog-heading"><div><p class="eyebrow">ITEMIZED BILL · <span id="receiptGroup"></span></p><h2 id="receiptTitle">Split a bill by items</h2></div><button id="closeReceipt" class="icon-button" type="button" aria-label="Close itemized bill">×</button></div>

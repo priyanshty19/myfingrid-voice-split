@@ -1,0 +1,141 @@
+# Codebase map
+
+Updated: 10 December 2026. Source baseline: `ee2b200` on `origin/main`.
+This maps the checked-out implementation, not the configuration or verification status of the live deployment.
+
+## Start here
+
+- [AGENTS.md](../AGENTS.md): working agreements and owner-approved boundaries; later instructions supersede historical ones.
+- [README](../README.md): local startup and product overview. Some early interaction descriptions are historical; current recording uses tap to start/stop.
+- [ENGINEERING_PLAN.md](ENGINEERING_PLAN.md): Personal/Business expansion and phase decisions.
+- [SMART_SPLIT_PLAN.md](SMART_SPLIT_PLAN.md): Personal split detail; [KHATA.md](KHATA.md) and [PAYMENTS.md](PAYMENTS.md): Business behavior and simulated payments.
+- [BUILD_LOG.md](BUILD_LOG.md): implementation history and checks actually performed.
+- [COMMANDS.md](COMMANDS.md), [DEMO_SCRIPT.md](DEMO_SCRIPT.md), [HOSTING.md](HOSTING.md), [GROQ_SETUP.md](GROQ_SETUP.md): examples, rehearsal and configuration.
+
+## Runtime and entry points
+
+The client is plain browser JavaScript with ES modules, HTML and CSS. There is no React framework or frontend application server. Personal and Business share speech capture and optional AI interpretation, but have separate ledger models and save paths.
+
+| Entry | Responsibility |
+| --- | --- |
+| [public/index.html](../public/index.html), [public/styles.css](../public/styles.css) | Responsive workspace, dialogs, controls and styling. |
+| [public/app.js](../public/app.js) | Main composition root: Personal UI, mode routing, microphone, review/save handlers, account/profile settings, receipt and recurring flows, cloud/store wiring. |
+| [public/access-gate.js](../public/access-gate.js) | Signed-out landing/workspace visibility, capture-phase sign-in prompts and sign-out cleanup trigger; server authorization stays separate. |
+| [public/mode.js](../public/mode.js) | Personal/Business selection, persisted mode and whole-command mode switching. |
+| [public/khata/khata-screen.js](../public/khata/khata-screen.js) | Business screen/controller: entry flow, previews, saving, collections, payouts and GST screens. |
+| [public/pay/index.html](../public/pay/index.html), [public/pay/pay.js](../public/pay/pay.js) | Separate simulated pay-link page; local demo or server-backed mock payment requests. |
+| [server.mjs](../server.mjs) | Local/Docker Node HTTP server: public assets, `/health`, shared API handlers and CSP. |
+| [lib/router.js](../lib/router.js), [api/](../api/) | Shared handler table and thin Vercel function adapters. |
+
+## Shared voice and interpretation
+
+| Files | Responsibility |
+| --- | --- |
+| [speech.js](../public/speech.js), [tap-to-speak.js](../public/tap-to-speak.js) | Browser recognition lifecycle, recording state, bounded restarts and tap toggle. The earlier hold-to-speak adapter has been removed. |
+| [capture-review.js](../public/capture-review.js), [best-hearing.js](../public/best-hearing.js) | Capture/review coordination and choosing among recognition alternatives. |
+| [auto-language.js](../public/auto-language.js), [hinglish.js](../public/hinglish.js), [language.js](../public/language.js) | Language inference, editable Devanagari presentation/source mapping, labels and name/pronoun helpers. |
+| [numbers.js](../public/numbers.js), [word-roles.js](../public/word-roles.js), [name-match.js](../public/name-match.js), [member-entry.js](../public/member-entry.js) | Exact money parsing, role highlighting, explicit name handling/suggestions and member-list input. |
+| [ai-client.js](../public/ai-client.js), [ai-runner.js](../public/ai-runner.js) | API requests, cancellation/timeouts, freshness checks and deterministic fallback. |
+| [ai-fields.js](../public/ai-fields.js), [khata-fields.js](../public/khata/khata-fields.js) | Separate Personal/Business schemas and source-evidence validation. |
+| [lib/groq.js](../lib/groq.js), [lib/interpret-endpoint.js](../lib/interpret-endpoint.js) | Mode-specific prompts/provider calls, input validation, guest authentication/usage reservation and safe diagnostics. Model choices live here; do not duplicate them in UI code. |
+
+Normal path: capture or type words → normalize/source mapping → mode-specific rule flow → optional AI when needed → validate proposed fields → editable review → explicit confirmation → ledger commit. AI extracts proposed values; deterministic code computes shares. A microphone or model result cannot save by itself.
+
+## Personal ledger
+
+| Files | Responsibility |
+| --- | --- |
+| [workspace-voice.js](../public/workspace-voice.js), [conversation.js](../public/conversation.js) | Workspace routing, groups/members, expense clarification, identities, correction, balance queries and preview state. |
+| [domain.js](../public/domain.js) | Canonical ledger validation, exact equal shares, expense/group/member commits, balances, simplification, IST dates and fictional seed data. |
+| [split-engine.js](../public/split-engine.js), [split-editor.js](../public/split-editor.js) | Deterministic exact/percentage/share splits, remainder allocation and editable split controls. |
+| [expense-batch.js](../public/expense-batch.js) | Validate and commit multiple expenses, optionally with a new group, as one snapshot with stable request IDs. |
+| [balance-view.js](../public/balance-view.js) | Perspective-aware balance/payment labels; presentation is separate from balance arithmetic. |
+| [recurring.js](../public/recurring.js) | Weekly/monthly templates, due-date drafts, skips and pause/resume. Waiting occurrences do not affect balances. |
+| [storage.js](../public/storage.js) | Validated local ledger load/persist/reset with expected-snapshot checks. |
+| [ledger-chain.js](../public/ledger-chain.js) | Hash-linked change history, browser-held signing key and verification. Tamper evidence, not authentication or a public blockchain. |
+
+Personal state is stored under `myfingrid-voice-split:v1`. Schemas 1/2 remain readable; the first non-equal save upgrades to schema 3. Group/member identifiers stay stable. Speaker and payer are separate; named expenses can omit attribution, while personal pronouns require context. Manual, voice and batch saves retain shared validation and confirmation safeguards.
+
+### Itemized bills
+
+- [receipt-split.js](../public/receipt-split.js): item eligibility, scoped taxes/charges, exact allocation and printed-total reconciliation.
+- [receipt-review.js](../public/receipt-review.js), [receipt-words.js](../public/receipt-words.js): editable line review and deterministic corrections to people, diets and charges.
+- [meal-preferences.js](../public/meal-preferences.js): per-group drinks/diet settings, validated and saved only with confirmation.
+- [receipt-scan.js](../public/receipt-scan.js): resize/re-encode photos and request a reading; [receipt-pdf.js](../public/receipt-pdf.js): render only PDF page 1 locally using bundled pdf.js.
+- [lib/receipt-reader.js](../lib/receipt-reader.js): vision model/prompt and reading checks; [lib/receipt-endpoint.js](../lib/receipt-endpoint.js): image validation, shared guest quota and request boundary.
+
+A scan fills a review, never a saved expense. Confirmed bills save as an ordinary exact split plus a validated receipt summary. Photos/PDFs are not ledger attachments; only the rendered image is sent for reading.
+
+## Business khata
+
+| Files in public/khata | Responsibility |
+| --- | --- |
+| [khata-domain.js](../public/khata/khata-domain.js), [khata-seed.js](../public/khata/khata-seed.js) | Khata state, entries, parties, balances, invariants, request IDs/version checks and fictional fixtures. |
+| [khata-flow.js](../public/khata/khata-flow.js), [khata-parse.js](../public/khata/khata-parse.js), [khata-rules.js](../public/khata/khata-rules.js) | Command state machine, deterministic parsing and business validation. |
+| [khata-words.js](../public/khata/khata-words.js), [due-dates.js](../public/khata/due-dates.js), [summary.js](../public/khata/summary.js) | Language helpers, due-date interpretation, Aaj Ka Hisaab and party summaries/reminders. |
+| [khata-ui.js](../public/khata/khata-ui.js), [collect-ui.js](../public/khata/collect-ui.js), [payouts-ui.js](../public/khata/payouts-ui.js), [gst-ui.js](../public/khata/gst-ui.js) | Business rendering and dedicated collection, payout and GST interactions. |
+| [khata-store.js](../public/khata/khata-store.js) | LocalKhataStore and CloudKhataStore; validated commits, versions and conflict handling. |
+| [shop-client.js](../public/khata/shop-client.js) | Clerk-authenticated shop API, owner/staff invitations, approval calls and visible-page version polling. |
+| [reconcile.js](../public/khata/reconcile.js), [mock-rail.js](../public/khata/mock-rail.js), [upi.js](../public/khata/upi.js) | Mock events, exact-reference reconciliation, suggested matches and payment-link helpers. |
+| [payouts.js](../public/khata/payouts.js), [pin.js](../public/khata/pin.js) | Payout lifecycle and local demo PIN approval. Account-owned shops use server approval with recent email-code reauthentication. |
+| [gst.js](../public/khata/gst.js), [mandates.js](../public/khata/mandates.js) | GST records and simulated AutoPay/reminder lifecycle. |
+
+Business local state uses `myfingrid-voice-split:khata:v1`. Guest cloud state and account-owned shops use separate authorization paths. Payments are simulated: [lib/payments/rail.js](../lib/payments/rail.js) keeps real adapters disabled. Voice can queue a payout, never approve or send it. Reminders are merchant-sent links, not automatic outbound messages. Read-aloud is off except the explicitly requested summary control.
+
+## Accounts, cloud and server boundaries
+
+- [account.js](../public/account.js) loads headless Clerk sign-in, required to enter the workspace; [profile-rules.js](../public/profile-rules.js) and [upi-rules.js](../public/upi-rules.js) share input rules. Member personas do not become authenticated accounts by selection.
+- [cloud.js](../public/cloud.js) connects anonymous Supabase guests and exposes Personal/Business cloud adapters; [cloud-sync.js](../public/cloud-sync.js) coordinates Personal backup/conflict handling. A guest ledger is browser-specific, not automatically shared across devices.
+- [lib/clerk-auth.js](../lib/clerk-auth.js) verifies Clerk tokens and verified addresses; [lib/supabase-server.js](../lib/supabase-server.js) wraps privileged database/RPC operations.
+- [lib/upi-crypto.js](../lib/upi-crypto.js) encrypts profile UPI IDs. They are not ledger fields or payment authorization.
+- [payment-qr.js](../public/payment-qr.js) reveals the signed-in owner's UPI ID only on request and builds a local payment QR with optional exact amount. App links hand off to the payer's UPI app; no payment confirmation or ledger settlement is inferred. Account onboarding requires a username, accepts an optional UPI ID and resumes incomplete profiles.
+- [lib/http.js](../lib/http.js) and [lib/csp.js](../lib/csp.js) hold shared request/error/diagnostic and content-security policy helpers.
+
+| API route | Handler | Purpose |
+| --- | --- | --- |
+| `/api/interpret` | [interpret-endpoint.js](../lib/interpret-endpoint.js) | Capability check and optional Personal/Business text interpretation. |
+| `/api/receipt` | [receipt-endpoint.js](../lib/receipt-endpoint.js) | Capability check and bill-image interpretation. |
+| `/api/profile` | [profile-endpoint.js](../lib/profile-endpoint.js) | Verified account's profile and username. |
+| `/api/upi` | [upi-endpoint.js](../lib/upi-endpoint.js) | Owner-only optional UPI ID, masked by default. |
+| `/api/khata` | [khata-endpoint.js](../lib/khata-endpoint.js) | Account-owned shops, versioned saves, staff membership/invites and payout approval. |
+| `/api/demo` | [demo.js](../lib/demo.js) | Simulated server pay-link actions. |
+| `/api/webhooks/mock` | [webhooks.js](../lib/webhooks.js) | Signed mock payment events and reconciliation. |
+
+Publishable browser settings come from [cloud-config.js](../public/cloud-config.js) and [auth-config.js](../public/auth-config.js), generated at build time when configured. Server credentials stay in environment variables; see [.env.example](../.env.example) for names and placeholders. No secret values belong in this map, public assets, logs or output artifacts. Mumbai hosting does not guarantee India-only processing by speech/AI providers.
+
+## Database files and operations
+
+[supabase/migrations/](../supabase/migrations/) is the SQL source of truth:
+
+| Migration group | Contents |
+| --- | --- |
+| `20261127*` and `20261128*` | Private guest ledger, constraints/privileges and membership versions. |
+| `20261129152814` | Durable AI usage reservation. |
+| `20261209120000`, `20261209140000` | Personal schema 3 and server khata. |
+| `20261209160000`, `20261209180000` | Optional demo-day AI allowance and unique khata pay-link claims. |
+| `20261210090000`, `20261210120000`, `20261210130000` | Append-only Personal history, profiles and encrypted profile UPI. |
+| `20261210150000`, `20261210170000` | Account-owned merchants and staff invitations/membership. |
+
+[scripts/owner-sql.mjs](../scripts/owner-sql.mjs) generates [supabase/owner-steps/](../supabase/owner-steps/): catch-up, rerunnable application and checks. `npm run owner-sql` generates files; it does not apply SQL. It deliberately excludes the optional quota increase. [supabase/tests/](../supabase/tests/) contains database/RLS regression scripts, separate from the Node suite. Files being present does not establish that migrations have been applied live; live migration, quota and deployment changes require owner authorization.
+
+## Build, verification and change locations
+
+| Command/file | Purpose |
+| --- | --- |
+| `npm ci` | Install pinned dependencies for build/tests. Node.js 22+ is required. |
+| `npm start` / `npm run dev` | Serve `public/` locally, optionally with `.env.local`; dev watches server changes. |
+| `npm run check` | [scripts/check.mjs](../scripts/check.mjs): JavaScript syntax checks. |
+| `npm test` | Node tests in [test/](../test/); no real microphone/model accuracy is implied. |
+| `npm run build` | [scripts/build.mjs](../scripts/build.mjs): copy app to `dist/`, bundle Supabase, copy QR/pdf.js assets and licenses, generate public configuration, scan for server secrets. |
+| `npm run test:cloud` | [scripts/verify-cloud.mjs](../scripts/verify-cloud.mjs): separate configured cloud verification. |
+| [Dockerfile](../Dockerfile), [docker-compose.yml](../docker-compose.yml) | Key-free container startup and loopback port 8080. |
+| [vercel.json](../vercel.json) | Static output, API runtimes/region, headers and build checks. |
+| [.github/workflows/checks.yml](../.github/workflows/checks.yml) | Node checks/tests/build plus actual key-free Docker startup in CI. |
+
+Tests generally mirror feature names: `ledger`, `settlements`, `split-engine`, `batch`, `voice`, `speech`, `tap-to-speak`, `receipt-*`, `recurring`, `ledger-chain`, `khata-*`, `clerk-profile`, `upi`, `server` and `owner-sql`. `*-ui` and controlled speech tests use substitutes; device speech checks must be recorded separately.
+
+For a UI change, start in `app.js` or `khata-screen.js` and the HTML/CSS. For money or saved-state changes, start in the relevant domain/split engine and its tests. For AI failures, inspect the mode schema, `ai-runner.js`, handler and provider module; keep source evidence validation. For storage conflicts, inspect the store/cloud adapter and matching SQL constraints before changing retries.
+
+Original brand assets and provenance are under [public/assets/brand/](../public/assets/brand/). `dist/` is generated output. Local `output/`, `.local/`, environment files and pitch artifacts are not authoritative application source.
+
+Update this map when adding/removing an entry point, API, state schema, major feature module or operational command. Verify links against the checkout, record the new source baseline/date, and distinguish implementation from deployment evidence.
