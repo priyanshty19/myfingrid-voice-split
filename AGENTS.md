@@ -1,5 +1,10 @@
 # Repository working agreement
 
+- Latest landing request (11 December 2026) supersedes optional guest UI access: signed-out users see the landing page only. Hide/inert the workspace and hide Personal/Business before Clerk confirms sign-in; all interactive app actions request sign-in. After sign-in show only the logo mark in the header, reveal the modes/workspace, and retain profile/onboarding. On sign-out cancel active voice/AI/drafts and close workspace dialogs. Keep the key-free landing/startup path; an unconfigured preview must explain that sign-in is unavailable rather than offer unsigned workspace use. The UI gate does not replace endpoint token checks or migrate Personal guest-ledger ownership.
+
+- Latest account request (10 December 2026): keep Sign in visible on phone/desktop. One email-code entry handles new and existing Clerk accounts; require a Voice Split username to finish onboarding, with an optional UPI ID on the same screen. Returning completed profiles resume without setup prompts; interrupted setup can resume. An unconfigured local checkout explains the live-app alternative; never embed production secrets in the client. Allow only the configured production Clerk domain in CSP alongside existing development hosts.
+- Owner explicitly requested a Personal payment QR now: reveal only the authenticated owner's saved UPI ID on a deliberate request; generate the QR locally with optional exact INR amount and UPI-app links. Clear QR/recipient/links on close, sign-out and hiding; prevent stale async results and invalidate an old QR when editing the amount. Format checks do not prove bank ownership. The payer verifies and authorizes in their own app; no automatic payment, webhook confirmation, repayment record or ledger settlement. Do not map guest member personas to account payment details or alter the Business mock rail.
+
 ## Scope and source of truth
 - Work only in `/Users/priyanshtyagi/voice-split`, an independent repository. Do not move implementation into the empty `myFinGrid-VoiceSplit` workspace without an explicit change of scope.
 - Follow `docs/IMPLEMENTATION_PLAN.md`; record each completed step, changes, checks actually run and remaining limits in `docs/BUILD_LOG.md`.
@@ -15,7 +20,7 @@
 - Report what changed, checks actually run, skipped checks and material risks. Never present scaffolding or an unrun check as verified behavior.
 
 ## Product boundaries
-- V1: English/Hindi/Hinglish bounded commands, English UI controls, INR, equal splits, fictional sample groups and device-local storage. No shared group access, money transfer or connection to private myFinGrid systems; sign-in is optional (Clerk, below), never required. Optional anonymous-guest backup is permitted in the dedicated Mumbai project.
+- V1 foundations: English/Hindi/Hinglish commands, English controls, INR, fictional samples and device-local storage, extended by later approved split/receipt features. Clerk sign-in is now required for workspace use (11 December landing request); public startup shows the landing page without keys. No shared Personal group access or connection to private myFinGrid systems. Optional anonymous-guest backup remains in the dedicated Mumbai project, separate from Clerk profile identity.
 - Always provide typing as an alternative to speech. Explain that browser speech services may send audio externally.
 - Persist only after explicit confirmation. Preserve drafts on failed saves; never claim success before persistence succeeds.
 - Use safe integer paise, deterministic exact-total shares, group isolation and IST calendar dates.
@@ -125,3 +130,6 @@
 - Read-aloud stays disabled everywhere except an opt-in "Speak summary" button for Aaj Ka Hisaab, off by default. Never speak automatically.
 - A Supabase service-role key may be used only in server-side webhook, scheduled-job, profile and shop (`/api/profile`, `/api/upi`, `/api/khata`, after a verified Clerk session token) handlers, never in public assets, the build output or logs. Applying migrations to the live Supabase project, changing quotas, or deploying requires the owner's explicit go-ahead at that phase.
 - Never log amounts, names, VPAs, UTRs, phone numbers or GSTINs.
+
+
+- Latest owner voice request (11 December 2026) supersedes earlier browser-only/no-new-STT constraints: use server-only Groq `whisper-large-v3` via `/api/transcribe` for Personal, Business and receipt microphones when configured. Use the transcription endpoint without forced language for English/Hindi/Hinglish. Explain audio processing and obtain consent before recording; cap at 90 seconds/2 MB, support Safari MP4 and Chrome WebM, never store/log audio, and cancel tracks and stale responses on close/hide/sign-out. Reuse the existing guest authorization and durable AI usage quota; transcription and interpretation each consume one use. Browser recognition remains the no-key fallback, with typing always available. Deliver unknown-confidence words through the existing editable review and Good to go; no microphone/model response may save or accept its own transcript. Controlled tests do not prove actual multilingual recording accuracy.

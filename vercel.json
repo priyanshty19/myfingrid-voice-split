@@ -12,7 +12,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://*.clerk.accounts.dev https://challenges.cloudflare.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://jedpanaruusromvzvuzv.supabase.co wss://jedpanaruusromvzvuzv.supabase.co https://*.clerk.accounts.dev; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' https://*.clerk.accounts.dev https://clerk.voicesplit.myfingrid.com https://challenges.cloudflare.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://jedpanaruusromvzvuzv.supabase.co wss://jedpanaruusromvzvuzv.supabase.co https://*.clerk.accounts.dev https://clerk.voicesplit.myfingrid.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         },
         {
           "key": "X-Content-Type-Options",
@@ -50,6 +50,9 @@
     },
     "api/khata.js": {
       "maxDuration": 15
+    },
+    "api/transcribe.js": {
+      "maxDuration": 40
     }
   }
 }

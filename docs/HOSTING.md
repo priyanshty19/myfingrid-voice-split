@@ -90,9 +90,9 @@ Order, each step only with the owner's explicit go-ahead:
 
 `npm run build` fails if the value of any server secret it knows (`SUPABASE_SERVICE_ROLE_KEY`, `MOCK_WEBHOOK_SECRET`, `GROQ_API_KEY`, `CRON_SECRET`, `CLERK_SECRET_KEY`, `UPI_ENCRYPTION_KEY`) or anything shaped like a Supabase or Clerk secret key (`sb_secret_…`, `sk_test_…`, `sk_live_…`) appears in `dist/`. The page security policy allows `wss://jedpanaruusromvzvuzv.supabase.co` for Realtime. Both functions run in `bom1` with a 15-second limit.
 
-## Optional sign-in (Clerk)
+## Required workspace sign-in (Clerk)
 
-Clerk is the only sign-up, sign-in and session provider. Without these settings the app has no sign-in and works on the device as before; the build prints `sign-in off, CLERK_PUBLISHABLE_KEY not set`.
+Clerk is the only sign-up, sign-in and session provider. The public landing page starts without keys, but the workspace requires sign-in. Without these settings, Sign in explains that the preview is unconfigured and links to the live app; it never unlocks unsigned workspace use. The build prints `sign-in off, CLERK_PUBLISHABLE_KEY not set`.
 
 | Setting | Value | Used by |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ Order, each step only with the owner's explicit go-ahead:
 
    Each apply file is one transaction, so a failure applies nothing. `npm run owner-sql` rebuilds them from `supabase/migrations` and `supabase/tests`, and a test fails if they fall out of date.
 3. Set the settings above (Preview and Production), then deploy.
-4. A production Clerk instance serves its Frontend API from `clerk.<your domain>`. Add that host to `lib/csp.js` and the matching `vercel.json` header; a test keeps the two equal. Development instances (`*.clerk.accounts.dev`) are already allowed. `server.mjs` adds a production host from `CLERK_PUBLISHABLE_KEY` by itself.
+4. The production Frontend API host `clerk.voicesplit.myfingrid.com` is allowed in `lib/csp.js` and the matching `vercel.json` header; a test keeps them equal. Add and verify Clerk's requested DNS records for that host in your DNS provider. A public key alone does not make the hostname resolve. Development instances (`*.clerk.accounts.dev`) are also allowed. `server.mjs` adds a production host from `CLERK_PUBLISHABLE_KEY` by itself.
 5. Check on the deployment:
    - sign in with a code;
    - choose an @username;
@@ -128,3 +128,22 @@ Order, each step only with the owner's explicit go-ahead:
 `/api/khata` reads a signed-in account's verified email addresses from Clerk's Backend API with `CLERK_SECRET_KEY` to match staff invitations. No other setting is needed.
 
 Without `UPI_ENCRYPTION_KEY`, sign-in still works and the UPI ID row says UPI IDs aren't set up on this site yet. `/api/profile`, `/api/upi` and `/api/khata` log only a request id, status, stage and time.
+
+### Local sign-in and account onboarding
+
+The signed-out workspace and mode controls are hidden from initial HTML and the workspace is inert. `public/access-gate.js` intercepts unsigned interactive actions before feature handlers; email/code controls and the skip link remain usable. Sign-in reveals modes and a mark-only header. Sign-out cancels voice/AI entry, closes feature dialogs and returns to the landing page. Workspace tours and initial guest backup wait for sign-in. This is a UI access policy: existing server token/ownership checks remain authoritative, and signing in does not convert a Personal guest snapshot into an account-shared ledger.
+
+Vercel variables do not reach `npm run dev` on your computer. Put a matching **development-instance** `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in ignored `.env.local`, together with the dedicated Supabase server settings above if testing profiles. Restart the dev server when changing this file. The local server serves only the validated publishable key at `/auth-config.js`; a static build is not required. Do not copy production secrets into source or paste them in chat. A production instance must use its configured production domain rather than localhost.
+
+One email-code form handles sign-in and sign-up. Configure email verification codes for both, with no Clerk-required password/username/name: the Voice Split username is collected by the application after the code. A new or unfinished profile must choose an available username; an optional UPI ID is collected on the same onboarding screen. Returning profiles with a username resume without a second setup or UPI prompt. Closing unfinished setup leaves it available again at the next sign-in/reload. A UPI save failure keeps the input and explains that the username was saved, with retry or blank-to-skip recovery.
+
+### Personal payment QR
+
+Profile → **Show my payment QR** explicitly reveals the signed-in owner's encrypted UPI ID into memory. The QR is generated locally using the bundled QR library; no external QR service receives it. An optional positive INR amount is encoded exactly; otherwise the payer chooses the amount. Editing the amount invalidates the displayed QR until **Update QR**. Close, sign-out and page hiding clear the recipient and links.
+
+**Pay with any UPI app** uses a standard `upi://pay` URI. iPhone/iPad users also get **Open Google Pay** using its documented `gpay://upi/pay` scheme; a compatible installed app is required. Desktop users scan the QR with a phone. The payer checks the actual recipient in their UPI app and authorizes payment there. Formatting does not verify ownership or bank acceptance. There is no payment confirmation/webhook or automatic settlement: opening an app or showing a QR never changes a balance. This Personal feature does not change the simulated Business payment rail.
+
+
+### Groq microphone transcription
+
+The same server-only `GROQ_API_KEY` enables `/api/transcribe` with `whisper-large-v3` (40-second Vercel function limit, 25-second provider timeout). Configure the key for Preview as well to test PR deployments. Completed microphone recordings are sent only after consent, in a bounded JSON body (2 MB raw audio, below Vercel's body limit), checked by the server, charged against the existing guest AI allowance and passed to Groq without storage. A transcription and any subsequent AI interpretation each consume a use. No quota migration is included. Key-free startup falls back to browser recognition/typing. See [voice setup and privacy](GROQ_SETUP.md#voice-transcription-11-december-2026).
