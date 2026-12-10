@@ -1,6 +1,6 @@
 # Codebase map
 
-Updated: 10 December 2026. Source baseline: `ee2b200` on `origin/main`.
+Updated: 11 December 2026. Source baseline: `ee2b200` on `origin/main`.
 This maps the checked-out implementation, not the configuration or verification status of the live deployment.
 
 ## Start here
@@ -31,12 +31,13 @@ The client is plain browser JavaScript with ES modules, HTML and CSS. There is n
 
 | Files | Responsibility |
 | --- | --- |
-| [speech.js](../public/speech.js), [tap-to-speak.js](../public/tap-to-speak.js) | Browser recognition lifecycle, recording state, bounded restarts and tap toggle. The earlier hold-to-speak adapter has been removed. |
+| [voice-speech.js](../public/voice-speech.js), [speech.js](../public/speech.js), [tap-to-speak.js](../public/tap-to-speak.js) | Groq MediaRecorder transcription when configured, browser recognition fallback without a key, cancellation, recording limits and tap toggle. The earlier hold-to-speak adapter has been removed. |
 | [capture-review.js](../public/capture-review.js), [best-hearing.js](../public/best-hearing.js) | Capture/review coordination and choosing among recognition alternatives. |
 | [auto-language.js](../public/auto-language.js), [hinglish.js](../public/hinglish.js), [language.js](../public/language.js) | Language inference, editable Devanagari presentation/source mapping, labels and name/pronoun helpers. |
 | [numbers.js](../public/numbers.js), [word-roles.js](../public/word-roles.js), [name-match.js](../public/name-match.js), [member-entry.js](../public/member-entry.js) | Exact money parsing, role highlighting, explicit name handling/suggestions and member-list input. |
 | [ai-client.js](../public/ai-client.js), [ai-runner.js](../public/ai-runner.js) | API requests, cancellation/timeouts, freshness checks and deterministic fallback. |
 | [ai-fields.js](../public/ai-fields.js), [khata-fields.js](../public/khata/khata-fields.js) | Separate Personal/Business schemas and source-evidence validation. |
+| [lib/transcribe-endpoint.js](../lib/transcribe-endpoint.js), [api/transcribe.js](../api/transcribe.js) | Validated audio upload, guest quota and server-only Whisper Large V3 transcription; no persistence. |
 | [lib/groq.js](../lib/groq.js), [lib/interpret-endpoint.js](../lib/interpret-endpoint.js) | Mode-specific prompts/provider calls, input validation, guest authentication/usage reservation and safe diagnostics. Model choices live here; do not duplicate them in UI code. |
 
 Normal path: capture or type words → normalize/source mapping → mode-specific rule flow → optional AI when needed → validate proposed fields → editable review → explicit confirmation → ledger commit. AI extracts proposed values; deterministic code computes shares. A microphone or model result cannot save by itself.

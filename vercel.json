@@ -50,6 +50,9 @@
     },
     "api/khata.js": {
       "maxDuration": 15
+    },
+    "api/transcribe.js": {
+      "maxDuration": 40
     }
   }
 }

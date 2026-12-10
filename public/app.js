@@ -18,7 +18,7 @@ import { balanceView, paymentView } from './balance-view.js';
 import {commitExpenseBatch,validateBatchDraft} from './expense-batch.js';
 import { WorkspaceFlow, commitWorkspaceExpense } from './workspace-voice.js';
 import { memberName, prompt, previewText, splitLabel, inHindi } from './language.js';
-import { createSpeech } from './speech.js';
+import { createVoiceSpeech } from './voice-speech.js';
 import { bestHearing, nameVariants } from './best-hearing.js';
 import { bindTapToSpeak } from './tap-to-speak.js';
 import { createCaptureReview } from './capture-review.js';
@@ -268,7 +268,7 @@ const RECORDING=['starting','listening','speech','ended','restarting'];let voice
 const voiceLabel=status=>status==='processing'?'Processing…':status==='ended'?'Tap to review':RECORDING.includes(status)?'Listening… (tap to stop)':'Tap to speak';
 // Known people for the best-of-three pick: khata customers and vendors in Business mode, group members otherwise.
 const hearingNames=()=>appMode==='khata'||khata.isOpen?((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases)):state.groups.flatMap(g=>g.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name)));
-const speech=createSpeech(window,{
+const speech=createVoiceSpeech(window,{
   choose:candidates=>bestHearing(candidates,hearingNames()),
   onText(text,confidence,ticket,metadata){const captureNotice=metadata?.notice;if(pageCapture.receive({text,confidence,ticket,captureNotice}))return;if(khata.isOpen)hearKhata(text,confidence,ticket,captureNotice);else receiveWords(text,confidence,ticket,captureNotice);},
   // Live words while recording: beside the page button, in the open dialog, or in the Khata dialog. Shown only; never read until the second tap.
@@ -294,7 +294,7 @@ const speech=createSpeech(window,{
     $('transcript').readOnly=active||status==='processing';$('useTranscript').disabled=active||status==='processing'||saving;
   },
   onError(message){if(pageCapture.receive({error:message}))return;if(khata.isOpen)khata.error(message);else speechError(message);}
-});
+}, {getToken:async()=>{if(cloudReady)await cloudReady;return cloud?.getAccessToken?.()||null;}});
 function prepareTranscript(text,spoken=false){
   const words=prepareWords(text,{spoken,fallback:language});
   // Presentation language must not clear an uncertain transcript or invalidate its listening ticket.
@@ -856,7 +856,7 @@ $('scanBill').onclick=event=>{if(!saving)receiptReview.open(activeGroup,event,op
 // 🎤 in the bill review: its own recognizer, tap to start and tap to stop like every other mic; the words only change the
 // open review (receipt-words.js), never save anything, and are never read aloud.
 let receiptVoiceState='idle';
-const receiptSpeech=createSpeech(window,{
+const receiptSpeech=createVoiceSpeech(window,{
   choose:candidates=>bestHearing(candidates,hearingNames()),
   onText(text){receiptReview.hear(text);},
   onState(status){
@@ -866,7 +866,7 @@ const receiptSpeech=createSpeech(window,{
     else if(status==='processing')receiptReview.say('Reading your words…');
   },
   onError(message){receiptReview.say(message);},
-});
+}, {getToken:async()=>{if(cloudReady)await cloudReady;return cloud?.getAccessToken?.()||null;}});
 bindTapToSpeak($('receiptVoice'),{
   recording:()=>RECORDING.includes(receiptVoiceState),
   begin(){if(!receiptSpeech.supported){receiptReview.say('Browser speech is unavailable here. Type who had what instead.');return false;}receiptSpeech.start(language,null,{hold:true});return true;},
@@ -1050,7 +1050,7 @@ async function saveWorkspace(operation){
   }catch(error){submittedFlow.failed(error.message);}
   finally{saving=false;if(flow)showFlow();}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){aiRunner.cancel();pageCapture.cancel();speech.dispose();flow?.invalidate();khata.invalidate();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.invalidate();khata.invalidate();}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&pageCapture.active){event.preventDefault();pageCapture.cancel();}});
 
 $('manualExpense').onclick=()=>{if(!flow||saving||flow.dirty||flow.pending)return;speech.stop();flow.invalidate();flow.mode='expense';flow.phase='entry';manualDirty=true;flow.message=prompt('entry',language);showFlow();$('manualDetails').open=true;$('description').focus();};
