@@ -607,3 +607,20 @@ dialog.coach::backdrop { background:transparent; }
 body[data-shop-role="staff"] .staff-note { display: block; }
 body[data-shop-role="staff"] #autopay[hidden] + .staff-note { display: none; }
 body[data-shop-role="staff"] #payeeForm, body[data-shop-role="staff"] #gstForm, body[data-shop-role="staff"] #gstOff, body[data-shop-role="staff"] #autopay { display: none !important; }
+
+/* Account groups reuse the glass surfaces and existing phone/desktop Groups navigation. */
+.shared-group-card,.shared-invitation { display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid var(--line); }
+.shared-group-card h3,.shared-invitation h3 { margin:0;overflow-wrap:anywhere; }
+.shared-group-card .field-hint { margin:5px 0 0; }
+.shared-invitation { display:block;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--paper);margin:12px 0; }
+.shared-actions,.shared-lookup { display:flex;align-items:center;gap:12px; }
+.shared-lookup input { min-width:0;flex:1; }
+.shared-member-list { padding-left:20px;overflow-wrap:anywhere; }
+.shared-member-list li { margin:12px 0; }
+.shared-member-list button { margin-left:12px; }
+.local-groups { margin-top:26px; }
+.local-groups summary { cursor:pointer;font-weight:700; }
+#sharedGroupDialog .member-chips li { display:flex;align-items:center;gap:10px;max-width:100%;overflow-wrap:anywhere; }
+#sharedGroupDialog form>div,#sharedGroupDialog form>p { margin-top:16px; }
+#sharedGroupDialog textarea { width:100%; }
+@media(max-width:600px) { .shared-group-card { align-items:flex-start; }.shared-group-card>div { min-width:0; }.shared-group-card .button { flex-shrink:0; }.shared-lookup { gap:8px; } }

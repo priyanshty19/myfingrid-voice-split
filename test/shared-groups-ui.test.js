@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSharedGroups} from '../public/shared-groups.js';
+const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',G='33333333-3333-4333-8333-333333333333',I='44444444-4444-4444-8444-444444444444';
+const event={preventDefault(){}};const tick=()=>new Promise(resolve=>setImmediate(resolve));
+class Element{
+  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.value='';this.textContent='';this.hidden=false;this.disabled=false;this.open=false;this.events={};}
+  append(...children){this.children.push(...children);}replaceChildren(...children){this.children=children;}focus(){}setAttribute(){}
+  addEventListener(name,fn){(this.events[name]??=[]).push(fn);}close(){this.open=false;for(const fn of this.events.close??[])fn();}querySelectorAll(){return [];}
+}
+function descendants(node){return [node,...node.children.flatMap(descendants)];}
+async function fixture(){
+  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
+  let profile={id:A,handle:'asha'},signedIn=true,failSave=false,read={groups:[],invitations:[]},gate=null,uuid=0;
+  const calls=[],writes=[],doc={getElementById:$,createElement:tag=>new Element(tag),hidden:false,addEventListener(){}};
+  const screen=createSharedGroups({doc,getAccount:()=>({signedIn,sessionToken:async()=> 'fictional'}),getProfile:()=>profile,openDialog:el=>{el.open=true;},every:()=>1,stopEvery(){},uuid:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`,
+    fetcher:async(url,options)=>{
+      const body=options.body?JSON.parse(options.body):{action:'list'};calls.push(body);
+      if(body.action==='list')return Response.json(read);
+      if(body.action==='lookup'){if(gate)return gate();return Response.json({person:body.handle==='kabir'?{id:B,handle:'kabir',displayName:'Kabir Das'}:null});}
+      writes.push(body);if(failSave)return Response.json({error:'offline'},{status:502});return Response.json({groupId:G});
+    }});
+  screen.sync();await tick();
+  return {$,screen,calls,writes,setRead(value){read=value;},setProfile(value){profile=value;screen.sync();},signOut(){signedIn=false;profile=null;screen.sync();},failSave(value){failSave=value;},lookupGate(fn){gate=fn;},submit:()=>screen&&$('sharedGroupForm').onsubmit(event)};
+}
+test('manual account lookup requires selection and final review; failed writes reuse the original request',async()=>{
+  const f=await fixture();f.screen.openCreate();f.$('sharedGroupName').value='Goa';f.$('sharedGroupName').oninput();
+  f.$('sharedUsername').value='@kabir';f.$('lookupSharedUsername').onclick();await tick();
+  assert.equal(f.writes.length,0);
+  const add=descendants(f.$('sharedLookupResult')).find(el=>el.textContent==='Add to review');assert.ok(add);add.onclick();
+  assert.equal(f.$('sharedSelectedPeople').children.length,1);
+  f.failSave(true);await f.submit();assert.equal(f.$('sharedGroupDialog').open,true);assert.match(f.$('sharedGroupError').textContent,/offline/);
+  f.failSave(false);await f.submit();assert.deepEqual(f.writes[1],f.writes[0]);assert.equal(f.$('sharedGroupDialog').open,false);
+  f.screen.dispose();
+});
+test('voice exact handles prepare one editable account review; no microphone result sends invitations',async()=>{
+  const f=await fixture();assert.equal(f.screen.offerVoice('Create group Goa and invite @kabir'),true);await tick();
+  assert.equal(f.$('sharedGroupName').value,'Goa');assert.equal(f.$('sharedSelectedPeople').children.length,1);assert.equal(f.writes.length,0);
+  f.$('sharedGroupName').value='Goa Trip';f.$('sharedGroupName').oninput();await f.submit();
+  assert.equal(f.writes[0].name,'Goa Trip');assert.equal(f.writes[0].invitees[0].id,B);f.screen.dispose();
+});
+test('unknown spoken handles and mixed expense commands cannot save a partial group',async()=>{
+  const f=await fixture();f.screen.offerVoice('Create group Goa and invite @nobody');await tick();await f.submit();
+  assert.equal(f.writes.length,0);assert.equal(f.$('sharedGroupDialog').open,true);
+  f.$('sharedGroupDialog').close();f.screen.offerVoice('Create group Goa with @kabir and add expense 900');await tick();await f.submit();assert.equal(f.writes.length,0);f.screen.dispose();
+});
+test('closing or changing account discards late username matches and clears shared data',async()=>{
+  const f=await fixture();let finish;f.lookupGate(()=>new Promise(resolve=>{finish=resolve;}));
+  f.screen.offerVoice('Create group Goa and invite @kabir');await tick();f.$('sharedGroupDialog').close();
+  finish(Response.json({person:{id:B,handle:'kabir',displayName:'Kabir'}}));await tick();assert.equal(f.writes.length,0);assert.equal(f.$('sharedLookupResult').children.length,0);
+  f.signOut();assert.equal(f.$('sharedGroupCards').children.length,0);assert.equal(f.$('sharedInvitations').children.length,0);f.screen.dispose();
+});
+test('only an explicit invitation review confirmation accepts; declined and accepted requests keep the target',async()=>{
+  const f=await fixture();f.setRead({groups:[],invitations:[{id:I,groupId:G,groupName:'Goa',version:1,inviterHandle:'kabir',members:[{handle:'kabir',displayName:'Kabir'}]}]});await f.screen.refresh();
+  f.screen.offerVoice('Accept invitation for Goa');await tick();assert.equal(f.writes.length,0);await f.submit();
+  assert.equal(f.writes[0].action,'respond');assert.equal(f.writes[0].decision,'accept');assert.equal(f.writes[0].inviteId,I);f.screen.dispose();
+});
+test('editing captured words invalidates the prepared review until Update review',async()=>{
+  const f=await fixture();f.screen.offerVoice('Create group Goa and invite @kabir');await tick();
+  f.$('sharedVoiceWords').value='Create group Dinner and invite @kabir';f.$('sharedVoiceWords').oninput();await f.submit();assert.equal(f.writes.length,0);
+  f.$('sharedVoiceForm').onsubmit(event);await tick();await f.submit();assert.equal(f.writes[0].name,'Dinner');f.screen.dispose();
+});
+
+test('shared speech vocabulary keeps per-person alternative arrays for best-of-three hearing',async()=>{
+  const f=await fixture();f.setRead({groups:[{id:G,name:'Goa',members:[{profileId:A,handle:'asha',displayName:'Asha Iyer'}],invites:[]}],invitations:[]});await f.screen.refresh();
+  assert.deepEqual(f.screen.hearingNames(),[['Asha Iyer','asha']]);f.screen.dispose();
+});
+test('Good to go cannot race ahead of an unfinished voice username lookup',async()=>{
+  const f=await fixture();let finish;f.lookupGate(()=>new Promise(resolve=>{finish=resolve;}));
+  f.screen.offerVoice('Create group Goa and invite @kabir');await tick();await f.submit();assert.equal(f.writes.length,0);assert.match(f.$('sharedGroupError').textContent,/lookup to finish/);
+  finish(Response.json({person:{id:B,handle:'kabir',displayName:'Kabir'}}));await tick();await f.submit();assert.equal(f.writes[0].invitees.length,1);f.screen.dispose();
+});
+
+test('a new manual review cancels an older voice command waiting for the group refresh',async()=>{
+  const f=await fixture();
+  // A pending visible-page refresh is shared by the voice invitation route.
+  f.screen.offerVoice('Invite @kabir');f.screen.openCreate();f.$('sharedGroupName').value='New manual group';
+  await tick();assert.equal(f.$('sharedGroupName').value,'New manual group');assert.equal(f.writes.length,0);f.screen.dispose();
+});
+
+
+test('one failed voice lookup preserves every requested username and never saves a partial invitation list',async()=>{
+  const f=await fixture();f.screen.offerVoice('Create group Goa and invite @nobody and @kabir');await tick();
+  assert.equal(f.$('sharedSelectedPeople').children.length,2,'known and unresolved accounts remain visible');
+  f.$('sharedUsername').value='';await f.submit();assert.equal(f.writes.length,0);assert.match(f.$('sharedGroupError').textContent,/every pending username/);
+  const remove=descendants(f.$('sharedSelectedPeople')).find(el=>el.textContent==='Remove unresolved @nobody');assert.ok(remove);remove.onclick();
+  await f.submit();assert.equal(f.writes[0].invitees.length,1);assert.equal(f.writes[0].invitees[0].handle,'kabir');f.screen.dispose();
+});
+
+
+test('a pending voice username removed by the user is not restored by a late lookup',async()=>{
+  const f=await fixture();let finish;f.lookupGate(()=>new Promise(resolve=>{finish=resolve;}));
+  f.screen.offerVoice('Create group Goa and invite @kabir');await tick();
+  descendants(f.$('sharedSelectedPeople')).find(el=>el.textContent==='Remove unresolved @kabir').onclick();
+  finish(Response.json({person:{id:B,handle:'kabir',displayName:'Kabir'}}));await tick();
+  assert.equal(f.$('sharedSelectedPeople').children.length,0);await f.submit();assert.deepEqual(f.writes[0].invitees,[]);f.screen.dispose();
+});

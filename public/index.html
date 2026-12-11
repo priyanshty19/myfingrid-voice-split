@@ -57,7 +57,14 @@
       <details class="voice-privacy"><summary>Voice &amp; privacy</summary><p class="field-hint">Groq voice transcription sends your completed recording to Groq. The app does not store audio. Browser dictation is used when Groq is not configured and may use an external speech service. Groq interpretation also receives your words and relevant group/member names; processing may occur outside India. On first use, allow microphone access, then tap again if the prompt interrupts.</p></details>
       <p id="pageVoiceStatus" class="field-hint" role="status" aria-live="polite" hidden></p>
       <div id="pageVoiceWords" class="live-words" hidden><p class="eyebrow">HEARING</p><p id="pageVoiceText"></p><p id="pageVoiceHindi" class="hindi-words" lang="hi"></p></div>
-      <section id="groupDirectory" class="group-directory" aria-label="Your sample groups"><p class="directory-intro">Shared expenses, in one place.</p><div id="groupCards"></div><p class="list-note">Choose a group to view expenses and balances.</p></section>
+      <section id="groupDirectory" class="group-directory" aria-label="Your groups">
+        <section id="sharedGroupsPanel" aria-labelledby="sharedGroupsHeading">
+          <div class="section-heading"><h2 id="sharedGroupsHeading">Shared groups</h2><button id="refreshSharedGroups" class="text-button" type="button">Refresh</button></div>
+          <p id="sharedGroupsStatus" class="field-hint" role="status" aria-live="polite">Finish your profile to use shared groups.</p>
+          <div id="sharedInvitations" aria-label="Group invitations"></div><div id="sharedGroupCards"></div>
+        </section>
+        <details id="localGroups" class="local-groups"><summary>On this device</summary><p class="field-hint">These private groups are separate from shared account groups.</p><button id="createLocalGroup" class="text-button" type="button">Create a private group</button><div id="groupCards"></div></details>
+      </section>
       <button id="backToGroups" class="back-button">← All groups</button>
       <section id="activityPanel" class="activity-panel" aria-label="Recent expenses" hidden><p class="directory-intro">Expenses across your groups.</p><div id="activityList"></div></section>
       <section id="khataPanel" class="khata-panel" aria-label="Business खाता">
@@ -124,10 +131,37 @@
           <section class="members-section" aria-labelledby="memberHeading"><div class="section-heading"><h3 id="memberHeading">Group balances</h3><span id="memberCount"></span></div><div id="members" class="members"></div><details id="simplifyDetails" class="simplify-balances"><summary>Simplify balances</summary><p id="simplifyGroup" class="field-hint"></p><div id="simplifiedPayments"></div><p class="field-hint">These suggested payments would settle this group. They may route money between different members. No money is moved, no payment is recorded and your expenses stay unchanged.</p></details><p class="list-note">Balances do not move money.</p></section>
         </div>
       </section>
-      <footer><p><span class="preview-dot" aria-hidden="true"></span> Local ledger · Fictional people · No money transfers.</p><button id="aboutButton" class="text-button">About & privacy</button></footer>
+      <footer><p><span class="preview-dot" aria-hidden="true"></span> Local ledger samples · Shared groups use accepted accounts · No money transfers.</p><button id="aboutButton" class="text-button">About & privacy</button></footer>
     </main>
   </div>
 
+  <dialog id="sharedGroupDialog" aria-labelledby="sharedGroupTitle" aria-describedby="sharedGroupNote">
+    <div class="dialog-heading"><div><p class="eyebrow">SHARED WITH ACCOUNTS</p><h2 id="sharedGroupTitle">Create a shared group</h2></div><button id="closeSharedGroup" class="icon-button" type="button" aria-label="Close shared group">×</button></div>
+    <p id="sharedGroupNote" class="field-hint">People join after accepting your invitation.</p>
+    <details id="sharedVoiceDetails" hidden><summary>Edit your words</summary><form id="sharedVoiceForm"><label for="sharedVoiceWords">Your words</label><textarea id="sharedVoiceWords" maxlength="800" rows="3"></textarea><button class="button full" type="submit">Update review</button></form></details>
+    <form id="sharedGroupForm">
+      <div id="sharedNameRow"><label for="sharedGroupName">Group name</label><input id="sharedGroupName" maxlength="60" autocomplete="off" required></div>
+      <div id="sharedTargetRow" hidden><label for="sharedTarget">Group</label><select id="sharedTarget"></select></div>
+      <div id="sharedPeopleRow">
+        <label for="sharedUsername">Invite by @username</label><div class="shared-lookup"><input id="sharedUsername" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@username"><button id="lookupSharedUsername" class="button" type="button">Find</button></div>
+        <p id="sharedLookupStatus" class="field-hint" role="status"></p><div id="sharedLookupResult"></div>
+        <ul id="sharedSelectedPeople" class="member-chips" aria-label="People to invite"></ul>
+      </div>
+      <div id="sharedResponseReview" hidden></div>
+      <p id="sharedReviewStatus" class="field-hint" role="status"></p>
+      <p id="sharedGroupError" class="field-hint" role="alert"></p>
+      <button id="sharedReloadReview" class="text-button" type="button" hidden>Refresh review</button>
+      <button id="confirmSharedGroup" class="button primary full" type="submit">Good to go</button>
+    </form>
+  </dialog>
+  <dialog id="sharedDetailDialog" aria-labelledby="sharedDetailTitle">
+    <div class="dialog-heading"><div><p class="eyebrow">SHARED GROUP</p><h2 id="sharedDetailTitle"></h2></div><button id="closeSharedDetail" class="icon-button" type="button" aria-label="Close shared group details">×</button></div>
+    <p class="field-hint">Accepted members share access across devices. Expenses and settlement will follow in the next steps.</p>
+    <h3>Members</h3><ul id="sharedDetailMembers" class="shared-member-list"></ul>
+    <h3>Invited</h3><ul id="sharedDetailInvites" class="shared-member-list"></ul>
+    <button id="inviteSharedPeople" class="button primary full" type="button">Invite by username</button>
+    <p id="sharedDetailError" class="field-hint" role="alert"></p>
+  </dialog>
   <dialog id="signInDialog" aria-labelledby="signInTitle" aria-describedby="signInNote">
     <div class="dialog-heading"><div><p class="eyebrow">YOUR VOICE SPLIT ACCOUNT</p><h2 id="signInTitle">Welcome</h2></div><button id="closeSignIn" class="icon-button" type="button" aria-label="Close sign in">×</button></div>
     <p id="signInNote" class="field-hint">One email, one code. New here? We’ll help you set up your account.</p>

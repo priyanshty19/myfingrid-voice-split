@@ -13,14 +13,14 @@ async function fixture({ signedIn = false, handle = null, enabled = true, site =
     close() { this.open = false; for (const f of this.events.close || []) f(); } }); return nodes.get(id); };
   let sessionListener;
   let savedProfile = { id: 'p1', handle, displayName: null }, failUpi = false, failOut = false;
-  const account = { signedIn, cancelCode() {}, async sendCode() { calls.push('sendCode'); return 'signUp'; }, async verifyCode() { calls.push('verifyCode'); account.signedIn = true; },
+  const account = { signedIn, identity:'user_FictionalA', cancelCode() {}, async sendCode() { calls.push('sendCode'); return 'signUp'; }, async verifyCode() { calls.push('verifyCode'); account.signedIn = true; },
     async profile() { calls.push('profile'); if(profileFails)throw Error('Profiles are unavailable right now. Try again.'); return savedProfile; }, async saveProfile(fields) { calls.push('saveProfile'); savedProfile = { ...savedProfile, ...fields }; return savedProfile; },
     async saveUpi(id) { calls.push(['saveUpi', id]); if (failUpi) throw Error('offline'); return { masked: 'a***@ybl' }; }, async upi() { calls.push('upi'); return null; },
     async signOut() { if (failOut) throw Error('Sign out failed'); account.signedIn = false; },
   };
   const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, signInSite: site, loadClerk: async () => ({ addListener(listener) { sessionListener=listener; } }), createAccount: () => account,
     document: { getElementById: $, addEventListener() {} }, createPaymentQr: () => ({ close() { calls.push('closeQr'); }, open() {} }),
-    createAccessGate: () => ({sync(){}}), applyMode(){}, cloudEnabled:false,
+    createSharedGroups: () => ({sync(){},openCreate(){}}), createAccessGate: () => ({sync(){}}), applyMode(){}, cloudEnabled:false,
     normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem, normalizeUpi, upiProblem,
     openDialog: node => { node.open = true; }, syncShop() {}, leaveShop: () => false, setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout,
   };
@@ -126,4 +126,14 @@ test('a Clerk signed-in notification closes stale sign-in UI and starts onboardi
   assert.equal(f.$('profileDialog').open,true);
   assert.equal(f.$('profileHandle').required,true);
   assert.equal(f.calls.filter(call=>call==='profile').length,1);
+});
+
+
+test('switching signed-in accounts clears old shared identity and ignores the previous profile response',async()=>{
+  const f=await fixture({signedIn:true,handle:'asha_i'});let finish,calls=0;
+  f.context.profile=null;
+  f.account.profile=()=>++calls===1?new Promise(resolve=>{finish=resolve;}):Promise.resolve({id:'new-profile',handle:'kabir'});
+  const old=f.context.loadProfile();f.account.identity='user_FictionalB';f.sessionChanged();
+  await new Promise(resolve=>setImmediate(resolve));finish({id:'old-profile',handle:'asha_i'});await old;
+  assert.equal(f.context.profile.id,'new-profile');assert.equal(f.$('accountButton').textContent,'@kabir');
 });

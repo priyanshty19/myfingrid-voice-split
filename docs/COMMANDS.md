@@ -255,3 +255,17 @@ Wherever Hindi is written or spoken, it is shown in Devanagari (owner request, 9
 - The app still reads the Latin words. If you edit the Devanagari words, words you kept map back to their original spelling (Sahu, Tyagi, Guwahati); new Devanagari words are read as Hindi.
 - Common words and English loanwords (trip, payment, traders, due) come from a word list; other words, mostly names, are spelled letter by letter, so a name can look slightly off.
 - Saved group names, member names and descriptions keep the spelling they were saved in, so matching them by voice keeps working. English stays English.
+
+
+## Shared account groups and invitations
+
+These route before the private ledger parser and keep editable Review + Good to go:
+
+- English: “Create a group named Goa Trip and invite @piyush_07 and @shivam_11.”
+- Hinglish: “Naya group Goa Trip banao aur invite @piyush_07 and @shivam_11.”
+- Hindi: “नया ग्रुप गोवा बनाओ और @piyush_07 और @shivam_11 को जोड़ो।”
+- Existing shared group: “Invite @piyush_07 to Goa Trip.”
+- Spoken handle: “Create group Goa and invite at piyush underscore zero seven.” Check the resolved @username before confirming.
+- Incoming invitation: “Accept invitation for Goa Trip” / “Decline invitation for Goa Trip.” The invitation review still requires Good to go.
+
+A name alone does not select a real account. Type/find the exact username if speech loses its spelling. Mixed group/expense/payment commands are kept but blocked in this first membership-only release. Pending invitations do not become active members or balances. The microphone remains tap-to-start/tap-to-stop; simulated transcripts do not prove actual microphone accuracy.

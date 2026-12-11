@@ -1,3 +1,4 @@
+import { createSharedGroups } from './shared-groups.js';
 import { balances, simplifyBalances, money, today, validateDraft, commitDraft, commitGroup, commitMembers, seedState } from './domain.js';
 import { sealChain, restartChain, verifyChain, deviceSigner } from './ledger-chain.js';
 import { dueOccurrences, nextDueDate, commitRecurring, updateRecurring, skipOccurrence, setPaused } from './recurring.js';
@@ -245,6 +246,7 @@ const aiRunner=createAIRunner({client:aiClient,currentFlow:()=>flow,onAction:han
 void aiClient.enabled().then(enabled=>{$('aiAvailability').textContent=enabled?'Groq interpretation configured. Words and relevant group/member names are sent for interpretation.':'Groq key not set. Rule-based and manual entry remain available.';});
 function receiveWords(text,confidence,ticket,captureNotice=''){
   if(!flow||ticket?.generation!==flow.generation)return;
+  if(sharedGroups.offerVoice(text)){aiRunner.cancel();speech.stop();$('expenseDialog').close();return;}
   flow.captureNotice=captureNotice;flow.wordsChanged=false;const heard=text;text=prepareTranscript(text,true);showWords(text,heard);heardHindi=showHindi('transcriptHindi',heard);const captured=flow;void aiRunner.run(captured,text,ticket,{uncertain:!Number.isFinite(confidence)||confidence===null||confidence<.65,fallback:()=>handle(captured.receiveSpeech(text,confidence,ticket))});
 }
 function speechError(message){$('voiceStatus').textContent=message;$('voiceStatus').dataset.state='error';if(flow){flow.message=prompt('speechError',language);showFlow();}}
@@ -256,6 +258,7 @@ const pageCapture=createCaptureReview({
     // Business words go to the Khata dialog, which checks its own listening ticket.
     if(appMode==='khata'){if(result.error)khata.error(result.error);else hearKhata(result.text,null,result.ticket,result.captureNotice);return;}
     if(!flow||result.ticket&&result.ticket.generation!==flow.generation)return;
+    if(!result.error&&sharedGroups.offerVoice(result.text)){speech.stop();flow?.close();flow=null;return;}
     openDialog($('expenseDialog'));
     if(result.error)speechError(result.error);else receiveWords(result.text,null,result.ticket,result.captureNotice);
     $('transcriptDetails').open=true;
@@ -267,7 +270,7 @@ const RECORDING=['starting','listening','speech','ended','restarting'];let voice
 // One tap opens the microphone and the button turns red at once; the status line below still says when to speak.
 const voiceLabel=status=>status==='processing'?'Processing…':status==='ended'?'Tap to review':RECORDING.includes(status)?'Listening… (tap to stop)':'Tap to speak';
 // Known people for the best-of-three pick: khata customers and vendors in Business mode, group members otherwise.
-const hearingNames=()=>appMode==='khata'||khata.isOpen?((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases)):state.groups.flatMap(g=>g.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name)));
+const hearingNames=()=>appMode==='khata'||khata.isOpen?((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases)):[...state.groups.flatMap(g=>g.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name))),...sharedGroups.hearingNames()];
 const speech=createVoiceSpeech(window,{
   choose:candidates=>bestHearing(candidates,hearingNames()),
   onText(text,confidence,ticket,metadata){const captureNotice=metadata?.notice;if(pageCapture.receive({text,confidence,ticket,captureNotice}))return;if(khata.isOpen)hearKhata(text,confidence,ticket,captureNotice);else receiveWords(text,confidence,ticket,captureNotice);},
@@ -393,7 +396,7 @@ function handle(action={}) {
 }
 function startEntry(event, expense=null,showDialog=true) {
   if(!account?.signedIn){void openAccount(event);return false;}
-  aiRunner.cancel();$('aiInterpretationStatus').textContent='';
+  sharedGroups.cancelVoice();aiRunner.cancel();$('aiInterpretationStatus').textContent='';
   entryRaw=snapshot.raw;manualDirty=false;draft=null;editingPreview=false;
   flow=new WorkspaceFlow({state,groups:state.groups,contextGroup:document.body.dataset.view==='groups'&&document.body.dataset.groupOpen==='true',groupId:expense?.groupId || activeGroup.id,actors,requestId:crypto.randomUUID(),expense,language,due:expense?[]:dueOccurrences(state)});
   delete $('expenseDialog').dataset.previousPhase;
@@ -450,7 +453,9 @@ $('editExpense').addEventListener('click',event=>{$('detailDialog').close();star
 $('transcriptForm').onsubmit=event=>{
   event.preventDefault();if(aiRunner.busy)return;speech.stop();flow.invalidate();
   if(manualDirty){flow.message=prompt('finish',language);showFlow();return;}
-  const text=prepareTranscript(transcriptText());showWords(text);
+  const rawWords=transcriptText();
+  if(sharedGroups.offerVoice(rawWords)){aiRunner.cancel();$('expenseDialog').close();return;}
+  const text=prepareTranscript(rawWords);showWords(text);
   if(flow.pending&&text===flow.pending.text){handle(flow.submitTranscript(text));return;}
   if(flow.pending?.before){const {actors,revision,generation}=flow;Object.assign(flow,flow.pending.before);flow.actors=actors;flow.language=language;flow.revision=revision+1;flow.generation=generation+1;flow.pending=null;}
   else flow.pending=null;
@@ -780,7 +785,7 @@ $('newGroupMembers').addEventListener('paste',event=>{
   event.preventDefault();const input=$('newGroupMembers');
   input.setRangeText(text.replace(/[\r\n]+/gu,','),input.selectionStart,input.selectionEnd,'end');collectGroupMembers();
 });
-$('createGroupButton').onclick=event=>{
+$('createLocalGroup').onclick=event=>{
   groupRequest=crypto.randomUUID();groupRaw=snapshot.raw;groupMembers=[];$('createGroupForm').reset();renderGroupMembers();$('groupError').textContent='';openDialog($('groupDialog'),event);
 };
 $('createGroupForm').onsubmit=async event=>{
@@ -1066,12 +1071,12 @@ function showAccount(){
   button.setAttribute('aria-label',signedIn?'Profile settings':'Sign in');
 }
 function accountChanged(){
-  showAccount();accessGate.sync();syncShop();
+  showAccount();accessGate.sync();syncShop();sharedGroups.sync();
   if(!account?.signedIn)return;
   applyMode();if(cloudEnabled&&!cloud&&!cloudConnecting)cloudReady=startCloud();
   if(activeGroup&&document.body.dataset.groupOpen==='true')render(state.groups.find(g=>g.id===activeGroup.id)||activeGroup);
 }
-let profileLoading=null;
+let profileLoading=null,profileLoadIdentity=null;
 function showProfileLoad(message,event,loading=false){
   $('profileTitle').textContent='Your account';$('profileEyebrow').textContent='YOUR ACCOUNT';
   $('profileNote').textContent='You’re signed in. Your profile keeps your username and optional UPI ID.';
@@ -1080,22 +1085,24 @@ function showProfileLoad(message,event,loading=false){
   if(!$('profileDialog').open)openDialog($('profileDialog'),event);
 }
 async function loadProfile(event){
-  if(profileLoading)return profileLoading;
-  profileLoading=(async()=>{
+  const identity=account.identity;
+  if(profileLoading&&profileLoadIdentity===identity)return profileLoading;
+  const run=(async()=>{
     try{
       const loaded=await account.profile();
-      if(!account.signedIn)return;
+      if(!account.signedIn||account.identity!==identity)return;
       profile=loaded;accountChanged();
       if(!profile.handle)openProfile(true,event);
       else if($('profileDialog').open)openProfile(false,event);
     }catch(error){
-      if(!account.signedIn)return;
+      if(!account.signedIn||account.identity!==identity)return;
       profile=null;$('ledgerStatus').textContent=error.message;
       showProfileLoad('Your profile could not load. Try again. You do not need to sign in again.',event);
       accountChanged();
     }
   })();
-  try{await profileLoading;}finally{profileLoading=null;}
+  profileLoading=run;profileLoadIdentity=identity;
+  try{await run;}finally{if(profileLoading===run)profileLoading=null;}
 }
 $('retryProfile').onclick=async event=>{showProfileLoad('Loading your profile…',event,true);await loadProfile(event);};
 // Loads Clerk once; a failed load (offline, blocked) is retried by the next tap on Sign in.
@@ -1106,11 +1113,11 @@ function startAccount(){
   accountLoading??=(async()=>{
     try{
       const clerk=await loadClerk();account=createAccount({clerk});
-      let wasSignedIn=account.signedIn;
+      let wasSignedIn=account.signedIn,previousIdentity=account.identity;
       clerk.addListener?.(()=>{
-        const signedIn=account.signedIn,justSignedIn=signedIn&&!wasSignedIn;wasSignedIn=signedIn;
+        const signedIn=account.signedIn,justSignedIn=signedIn&&(!wasSignedIn||previousIdentity!==account.identity);wasSignedIn=signedIn;previousIdentity=account.identity;
         if(!signedIn){paymentQr.close();$('profileDialog').close();$('upiDialog').close();profile=null;accountChanged();}
-        else if(justSignedIn){$('signInDialog').close();void loadProfile();}
+        else if(justSignedIn){profile=null;sharedGroups.sync();$('signInDialog').close();void loadProfile();}
       });
       if(account.signedIn){$('signInDialog').close();await loadProfile();}
     }catch(error){$('ledgerStatus').textContent=error.message;}
@@ -1273,6 +1280,8 @@ $('profileDialog').addEventListener('close',()=>{
 });
 const paymentQr=createPaymentQr({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
 $('receivePayment').onclick=event=>void paymentQr.open(event);
+const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
+$('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
 const accessGate=createAccessGate({doc:document,signedIn:()=>Boolean(account?.signedIn),requestSignIn:event=>void openAccount(event),onLock:()=>{
   aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
   for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='signInDialog')dialog.close();
