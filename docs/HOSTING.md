@@ -167,3 +167,9 @@ Clerk production keys are bound to `voicesplit.myfingrid.com` and its configured
 Use development Clerk keys for previews/local email-code verification. The production host is derived from the validated publishable-key Frontend API hostname (`clerk.<site>`); no secret or additional provider allowlist bypass is involved. Raw JSON parse failures from an unavailable/misrouted provider become a readable recovery message, without falling through to create another account.
 
 Official guidance: [Clerk on Vercel](https://clerk.com/docs/guides/development/deployment/vercel).
+
+### Email verified but account incomplete
+
+In Production → Users → User & authentication → Password, **Sign-up with password must be off** for the promised email-code-only signup. Email must remain required, with Verify at sign-up and email verification codes enabled. Requiring a password while offering only an email field leaves Clerk in `missing_requirements` even after a correct OTP. On 12 December 2026, the owner approved disabling the signup password requirement; the dashboard was saved and the public instance configuration confirmed `password.required=false`, `email_address.required=true`, `verify_at_sign_up=true`, and `first_factors=["email_code"]`. Optional password addition, Device Trust and other protections were not changed.
+
+The client retains verified signup state and the completed session ID until activation succeeds. Continue retries setup/activation rather than reusing an accepted OTP. It only activates a `complete` result with a real `createdSessionId`. Other requirements remain blocking; no password, profile field or legal consent is invented. After deploying, reload the canonical production site and start a fresh code attempt if an old tab still has the previous client code. Real iPhone OTP-to-onboarding verification still needs a user-controlled email code.

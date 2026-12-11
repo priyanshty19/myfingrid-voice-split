@@ -91,18 +91,48 @@ export function createAccount({ clerk, fetcher = fetch }) {
     async verifyCode(code) {
       if (!pending) throw Error('Ask for a new code first.');
       const ticket = generation, attempt = pending;
-      const value = String(code ?? '').replace(/\s+/gu, '');
-      if (!/^\d{6}$/u.test(value)) throw Error('Enter the 6-digit code from the email.');
-      let result;
-      try {
-        result = attempt.kind === 'signIn'
-          ? await attempt.resource.attemptFirstFactor({ strategy: 'email_code', code: value })
-          : await attempt.resource.attemptEmailAddressVerification({ code: value });
-      } catch (error) { throw readable(error, 'That code didn’t work. Check it or ask for a new one.'); }
-      if (result?.status !== 'complete' || !result.createdSessionId) throw Error('This account needs another sign-in step that Voice Split doesn’t support yet.');
-      if(ticket!==generation)throw Error('Sign-in cancelled.');
-      await clerk.setActive({ session: result.createdSessionId });
-      pending = null;
+      // Repeated submits share a turn; a verified OTP must never be submitted again after activation fails.
+      if (attempt.verifying) return attempt.verifying;
+      const current = () => {
+        if (ticket !== generation || pending !== attempt) throw Error('Sign-in cancelled.');
+      };
+      const run = async () => {
+        let result = attempt.result || attempt.resource;
+        const emailVerified = () => attempt.kind === 'signUp' && result?.verifications?.emailAddress?.status === 'verified';
+        if (result?.status !== 'complete' && !emailVerified()) {
+          const value = String(code ?? '').replace(/\s+/gu, '');
+          if (!/^\d{6}$/u.test(value)) throw Error('Enter the 6-digit code from the email.');
+          try {
+            result = attempt.kind === 'signIn'
+              ? await attempt.resource.attemptFirstFactor({ strategy: 'email_code', code: value })
+              : await attempt.resource.attemptEmailAddressVerification({ code: value });
+          } catch (error) { throw readable(error, 'That code didn’t work. Check it or ask for a new one.'); }
+          current();
+          attempt.result = result;
+        }
+        if (result?.status === 'missing_requirements' && emailVerified()) {
+          // Re-evaluate a verified signup after the instance's required fields have been corrected.
+          const resource = typeof result.update === 'function' ? result : attempt.resource;
+          if (typeof resource.update === 'function') {
+            try { result = await resource.update({}); }
+            catch (error) { throw readable(error, 'Your email is verified. Account setup could not finish. Tap Continue to retry.'); }
+            current();
+            attempt.result = result;
+          }
+        }
+        current();
+        if (result?.status !== 'complete' || !result.createdSessionId) {
+          if (emailVerified()) throw Error('Your email is verified, but account setup is incomplete. Tap Continue to retry; if this persists, contact support.');
+          throw Error('This account needs another sign-in step that Voice Split doesn’t support yet.');
+        }
+        try { await clerk.setActive({ session: result.createdSessionId }); }
+        catch { throw Error('Your code was accepted, but sign-in could not finish. Tap Continue to retry.'); }
+        current();
+        pending = null;
+      };
+      attempt.verifying = run();
+      try { return await attempt.verifying; }
+      finally { attempt.verifying = null; }
     },
     cancelCode() { generation++; pending = null; },
     // The Clerk session token for this app's own endpoints (/api/khata); null when signed out.

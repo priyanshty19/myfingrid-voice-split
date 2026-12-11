@@ -146,3 +146,5 @@ Sign-in protection: `lib/csp.js` and `vercel.json` must allow Clerk Protect scri
 
 
 `public/account.js` also derives `signInSite` from the production publishable key and current hostname. `public/app.js` shows the main-site link in `signInDomainNotice` on unsupported production origins, before loading Clerk or sending email. It never moves browser/guest storage between origins. Account UI and Clerk profile tests cover this guard and readable non-JSON provider errors.
+
+Email-code completion: `public/account.js` retains Clerk’s verified signup/completed session across failed setup or activation, coalesces duplicate submits, and checks cancellation before activation. A verified `missing_requirements` signup resumes with `SignUp.update({})`; it never supplies invented required fields or treats verification alone as a session. `test/clerk-profile.test.js` covers retries, missing fields, duplicate events and cancelled completion.
