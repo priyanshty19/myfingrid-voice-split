@@ -33,7 +33,7 @@ export function sharedVoiceCommand(text,{groups=[],invitations=[],selectedGroupI
     if(candidates.length!==1){result.issue='Choose the invitation you want to respond to below.';return result;}
     result.inviteId=candidates[0].id;result.decision=/\b(?:decline|reject)\b|अस्वीकार/iu.test(words)?'decline':'accept';return result;
   }
-  try{result.handles=handlesOf(words);}catch(error){result.issue=error.message;return result;}
+  try{result.handles=handlesOf(words);}catch(error){result.blocked=true;result.issue=error.message;return result;}
   if(new Set(result.handles).size!==result.handles.length){result.blocked=true;result.issue='A username was repeated. Review the people once each.';return result;}
   if(create){
     let name=words.match(/\b(?:create|make|start)\s+(?!a\s+group\b|group\b)(?:a\s+)?(.+?)\s+group\b/iu)?.[1]

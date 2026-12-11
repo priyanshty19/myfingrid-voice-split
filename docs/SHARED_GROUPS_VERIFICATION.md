@@ -4,7 +4,7 @@
 
 ## Implemented story
 
-Signed-in, onboarded account → group/create or captured/typed command → exact @username lookup → editable group/invitation review → Good to go → Clerk-verifying API → transactional Postgres RPC → group/invitation list. The invitee explicitly accepts before membership or group access. Active members can invite; inviter/owner can revoke. Membership keys are profile UUIDs, not mutable usernames. No expenses or UPI fields are stored in these group records.
+Signed-in, onboarded account → group/create or captured/typed command → exact @username lookup → editable group/invitation review → Good to go → Clerk-verifying API → transactional Postgres RPC → group/invitation list. The invitee explicitly accepts before membership or group access. Every voiced username stays in review until resolved or explicitly removed, including when one lookup fails; a late result cannot restore a removed person. Active members can invite; inviter/owner can revoke. Membership keys are profile UUIDs, not mutable usernames. No expenses or UPI fields are stored in these group records.
 
 ## Automated checks
 

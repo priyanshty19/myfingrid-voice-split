@@ -35,6 +35,7 @@ test('voice invites, accepts and declines only the reviewed shared-group target'
 });
 test('unknown names, repeated handles and compound expense commands never disappear silently',()=>{
   assert.equal(sharedVoiceCommand('Create group Goa with Piyush and Shivam').needsPeople,true);
+  assert.equal(sharedVoiceCommand('Create group Goa and invite @ab').blocked,true);
   for(const words of ['Create group Goa and invite @piyush and Rahul','Create group Goa and invite @piyush and @piyush','Create group Goa with @piyush and add expense 900'])assert.equal(sharedVoiceCommand(words).blocked,true,words);
   assert.equal(sharedVoiceCommand('Goa Trip group mein @piyush aur Rahul ko add karo',{groups}).blocked,true);
   assert.equal(sharedVoiceCommand('नया ग्रुप गोवा बनाओ और @piyush और राहुल को जोड़ो').blocked,true);

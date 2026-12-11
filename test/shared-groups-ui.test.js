@@ -77,3 +77,21 @@ test('a new manual review cancels an older voice command waiting for the group r
   f.screen.offerVoice('Invite @kabir');f.screen.openCreate();f.$('sharedGroupName').value='New manual group';
   await tick();assert.equal(f.$('sharedGroupName').value,'New manual group');assert.equal(f.writes.length,0);f.screen.dispose();
 });
+
+
+test('one failed voice lookup preserves every requested username and never saves a partial invitation list',async()=>{
+  const f=await fixture();f.screen.offerVoice('Create group Goa and invite @nobody and @kabir');await tick();
+  assert.equal(f.$('sharedSelectedPeople').children.length,2,'known and unresolved accounts remain visible');
+  f.$('sharedUsername').value='';await f.submit();assert.equal(f.writes.length,0);assert.match(f.$('sharedGroupError').textContent,/every pending username/);
+  const remove=descendants(f.$('sharedSelectedPeople')).find(el=>el.textContent==='Remove unresolved @nobody');assert.ok(remove);remove.onclick();
+  await f.submit();assert.equal(f.writes[0].invitees.length,1);assert.equal(f.writes[0].invitees[0].handle,'kabir');f.screen.dispose();
+});
+
+
+test('a pending voice username removed by the user is not restored by a late lookup',async()=>{
+  const f=await fixture();let finish;f.lookupGate(()=>new Promise(resolve=>{finish=resolve;}));
+  f.screen.offerVoice('Create group Goa and invite @kabir');await tick();
+  descendants(f.$('sharedSelectedPeople')).find(el=>el.textContent==='Remove unresolved @kabir').onclick();
+  finish(Response.json({person:{id:B,handle:'kabir',displayName:'Kabir'}}));await tick();
+  assert.equal(f.$('sharedSelectedPeople').children.length,0);await f.submit();assert.deepEqual(f.writes[0].invitees,[]);f.screen.dispose();
+});
