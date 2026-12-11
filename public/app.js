@@ -1071,12 +1071,33 @@ function accountChanged(){
   applyMode();if(cloudEnabled&&!cloud&&!cloudConnecting)cloudReady=startCloud();
   if(activeGroup&&document.body.dataset.groupOpen==='true')render(state.groups.find(g=>g.id===activeGroup.id)||activeGroup);
 }
-async function loadProfile(){
-  try{profile=await account.profile();}
-  catch(error){profile=null;$('ledgerStatus').textContent=error.message;}
-  accountChanged();
-  if(profile&&!profile.handle)openProfile(true);
+let profileLoading=null;
+function showProfileLoad(message,event,loading=false){
+  $('profileTitle').textContent='Your account';$('profileEyebrow').textContent='YOUR ACCOUNT';
+  $('profileNote').textContent='You’re signed in. Your profile keeps your username and optional UPI ID.';
+  $('profileLoadState').hidden=false;$('profileLoadMessage').textContent=message;
+  $('retryProfile').hidden=loading;$('profileForm').hidden=true;$('upiRow').hidden=true;$('receivePayment').hidden=true;
+  if(!$('profileDialog').open)openDialog($('profileDialog'),event);
 }
+async function loadProfile(event){
+  if(profileLoading)return profileLoading;
+  profileLoading=(async()=>{
+    try{
+      const loaded=await account.profile();
+      if(!account.signedIn)return;
+      profile=loaded;accountChanged();
+      if(!profile.handle)openProfile(true,event);
+      else if($('profileDialog').open)openProfile(false,event);
+    }catch(error){
+      if(!account.signedIn)return;
+      profile=null;$('ledgerStatus').textContent=error.message;
+      showProfileLoad('Your profile could not load. Try again. You do not need to sign in again.',event);
+      accountChanged();
+    }
+  })();
+  try{await profileLoading;}finally{profileLoading=null;}
+}
+$('retryProfile').onclick=async event=>{showProfileLoad('Loading your profile…',event,true);await loadProfile(event);};
 // Loads Clerk once; a failed load (offline, blocked) is retried by the next tap on Sign in.
 let accountLoading=null;
 function startAccount(){
@@ -1085,8 +1106,13 @@ function startAccount(){
   accountLoading??=(async()=>{
     try{
       const clerk=await loadClerk();account=createAccount({clerk});
-      clerk.addListener?.(()=>{if(!account.signedIn){paymentQr.close();$('profileDialog').close();$('upiDialog').close();profile=null;accountChanged();}});
-      if(account.signedIn)await loadProfile();
+      let wasSignedIn=account.signedIn;
+      clerk.addListener?.(()=>{
+        const signedIn=account.signedIn,justSignedIn=signedIn&&!wasSignedIn;wasSignedIn=signedIn;
+        if(!signedIn){paymentQr.close();$('profileDialog').close();$('upiDialog').close();profile=null;accountChanged();}
+        else if(justSignedIn){$('signInDialog').close();void loadProfile();}
+      });
+      if(account.signedIn){$('signInDialog').close();await loadProfile();}
     }catch(error){$('ledgerStatus').textContent=error.message;}
     finally{accountLoading=null;showAccount();}
   })();
@@ -1094,6 +1120,7 @@ function startAccount(){
 }
 function showCodeStep(on){$('emailForm').hidden=on;$('codeForm').hidden=!on;$('signInError').textContent='';}
 function openSignIn(event){
+  if(account?.signedIn){void openAccount(event);return;}
   showCodeStep(false);$('signInEmail').value='';$('signInCode').value='';
   $('emailForm').hidden=!accountEnabled||Boolean(signInSite);$('signInUnavailable').hidden=accountEnabled;
   $('signInDomainNotice').hidden=!signInSite;
@@ -1112,7 +1139,7 @@ async function openAccount(event){
     if(accountEnabled&&!signInSite&&!account){$('signInError').textContent='Loading sign-in…';await startAccount();$('signInError').textContent=account?'':'Could not load sign-in. Check your connection and try again.';}
     return;
   }
-  if(!profile){await loadProfile();if(!profile)return;}
+  if(!profile){showProfileLoad('Loading your profile…',event,true);await loadProfile(event);if(!profile)return;}
   if(!$('profileDialog').open)openProfile(!profile.handle,event);
 }
 $('accountButton').onclick=openAccount;
@@ -1120,6 +1147,7 @@ $('closeSignIn').onclick=()=>$('signInDialog').close();
 $('signInDialog').addEventListener('close',()=>account?.cancelCode());
 $('emailForm').onsubmit=async event=>{
   event.preventDefault();
+  if(account?.signedIn){$('signInDialog').close();await openAccount(event);return;}
   if(!account){$('signInError').textContent='Sign-in is still loading. Please try again.';return;}
   const email=$('signInEmail').value.trim();
   if(await busy($('emailForm'),()=>account.sendCode(email),$('signInError'))===undefined)return;
@@ -1150,6 +1178,8 @@ $('codeForm').onsubmit=async event=>{
 let profileOnboarding=false;
 function openProfile(onboarding,event){
   profileOnboarding=onboarding;
+  $('profileLoadState').hidden=true;$('profileForm').hidden=false;
+  $('profileNote').textContent='Your username identifies you in Voice Split. Your UPI ID is separate.';
   $('profileTitle').textContent=onboarding?'Make it yours':'Your profile';$('profileEyebrow').textContent=onboarding?'WELCOME TO VOICE SPLIT':'YOUR ACCOUNT';
   $('profileName').value=profile?.displayName??'';$('profileHandle').value=profile?.handle??'';
   $('profileError').textContent='';$('profileHandle').required=onboarding;$('profileSave').textContent=onboarding?'Start using Voice Split':'Save profile';

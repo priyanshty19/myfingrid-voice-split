@@ -55,6 +55,7 @@ export function createAccount({ clerk, fetcher = fetch }) {
     const response = await fetcher(path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     let value = {};
     try { value = await response.json(); } catch { /* The status says enough. */ }
+    if(clerk.session!==session||clerk.user?.id!==userId)throw Error('Your account changed. Please try again.');
     if (!response.ok) throw Object.assign(Error(value.error || 'Your profile could not be loaded. Try again.'), { status: response.status, field: value.field ?? null });
     return path === '/api/profile' ? value.profile : value.upi;
   }

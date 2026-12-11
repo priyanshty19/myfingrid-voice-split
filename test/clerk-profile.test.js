@@ -352,3 +352,13 @@ test('non-JSON sign-in failures show readable recovery guidance and do not fall 
   await assert.rejects(account.sendCode('asha@example.test'),error=>/sign-in service/i.test(error.message)&&!/Unexpected token/.test(error.message));
   assert.equal(account.waitingForCode,false);assert.equal(clerk.log.length,0);
 });
+
+
+test('a profile response arriving after an account switch is discarded',async()=>{
+  const clerk=fakeClerk(),account=createAccount({clerk,fetcher:()=>new Promise(resolve=>{finish=resolve;})});let finish;
+  await account.sendCode('asha@example.test');await account.verifyCode('123456');
+  const loading=account.profile();await new Promise(resolve=>setImmediate(resolve));
+  clerk.user={id:'user_other'};clerk.session={getToken:async()=> 'other'};
+  finish(Response.json({profile:{id:'old',handle:'asha_i'}}));
+  await assert.rejects(loading,/account changed/);
+});
