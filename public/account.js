@@ -14,6 +14,14 @@ export function frontendApi(publishableKey) {
   const host = decoded.slice(0, -1);
   return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host) ? host : null;
 }
+// A production Clerk instance only accepts its own site family. Never redirect a device-local ledger automatically.
+export function productionSignInUrl(publishableKey, hostname) {
+  const host = frontendApi(publishableKey);
+  if (!publishableKey?.startsWith('pk_live_') || !host?.startsWith('clerk.') || !hostname) return null;
+  const site = host.slice('clerk.'.length);
+  return hostname === site || hostname.endsWith('.' + site) ? null : `https://${site}/`;
+}
+export const signInSite = productionSignInUrl(config.publishableKey, globalThis.location?.hostname);
 export const accountEnabled = Boolean(frontendApi(config.publishableKey));
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/u;
 
@@ -21,6 +29,8 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/u;
 export async function loadClerk({ publishableKey = config.publishableKey, doc = document, win = window } = {}) {
   const host = frontendApi(publishableKey);
   if (!host) throw Error('Sign-in is not configured.');
+  const site = productionSignInUrl(publishableKey, win.location?.hostname);
+  if (site) throw Error(`Sign in on ${new URL(site).hostname}. This address cannot use the production sign-in service.`);
   if (!win.Clerk) await new Promise((resolve, reject) => {
     const script = doc.createElement('script');
     Object.assign(script, { src: `https://${host}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`, async: true, crossOrigin: 'anonymous' });
@@ -34,7 +44,7 @@ export async function loadClerk({ publishableKey = config.publishableKey, doc = 
 }
 // Clerk errors carry a list of {code, longMessage}; show its words, never a raw object.
 const clerkCode = (error, code) => error?.errors?.some?.(item => item?.code === code);
-const readable = (error, fallback) => Error(error?.errors?.[0]?.longMessage || error?.errors?.[0]?.message || fallback);
+const readable = (error, fallback) => Error(error?.name === 'SyntaxError' ? 'The sign-in service returned an unexpected response. Reload and try again on voicesplit.myfingrid.com.' : error?.errors?.[0]?.longMessage || error?.errors?.[0]?.message || fallback);
 
 export function createAccount({ clerk, fetcher = fetch }) {
   let pending = null, generation = 0;
@@ -66,7 +76,7 @@ export function createAccount({ clerk, fetcher = fetch }) {
         pending = { kind: 'signIn', resource: signIn };
         return 'signIn';
       } catch (error) {
-        if (!clerkCode(error, 'form_identifier_not_found')) throw error instanceof Error && !error.errors ? error : readable(error, 'The code could not be sent. Try again.');
+        if (!clerkCode(error, 'form_identifier_not_found')) throw error instanceof Error && !error.errors && error.name !== 'SyntaxError' ? error : readable(error, 'The code could not be sent. Try again.');
       }
       if(ticket!==generation)throw Error('Sign-in cancelled.');
       try {
@@ -109,7 +119,7 @@ export function createAccount({ clerk, fetcher = fetch }) {
         const factor = verification?.supportedFirstFactors?.find(item => item.strategy === 'email_code');
         if (!factor) throw Error('Email codes are not turned on for this account.');
         await session.prepareFirstFactorVerification({ strategy: 'email_code', emailAddressId: factor.emailAddressId });
-      } catch (error) { throw error instanceof Error && !error.errors ? error : readable(error, 'The code could not be sent. Try again.'); }
+      } catch (error) { throw error instanceof Error && !error.errors && error.name !== 'SyntaxError' ? error : readable(error, 'The code could not be sent. Try again.'); }
     },
     async confirmReverify(code) {
       const value = String(code ?? '').replace(/\s+/gu, '');

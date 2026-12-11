@@ -6,7 +6,7 @@ import { normalizeHandle, handleProblem, normalizeDisplayName, displayNameProble
 import { normalizeUpi, upiProblem } from '../public/upi-rules.js';
 
 // Runs the real account UI handlers with a minimal DOM/account substitute; no email or database writes.
-async function fixture({ signedIn = false, handle = null, enabled = true } = {}) {
+async function fixture({ signedIn = false, handle = null, enabled = true, site = null } = {}) {
   const nodes = new Map(), calls = [];
   const $ = id => { if (!nodes.has(id)) nodes.set(id, { id, value: '', hidden: false, textContent: '', dataset: {}, open: false, events: {},
     focus() {}, setAttribute() {}, querySelectorAll() { return []; }, addEventListener(name, f) { (this.events[name] ||= []).push(f); },
@@ -17,7 +17,7 @@ async function fixture({ signedIn = false, handle = null, enabled = true } = {})
     async saveUpi(id) { calls.push(['saveUpi', id]); if (failUpi) throw Error('offline'); return { masked: 'a***@ybl' }; }, async upi() { calls.push('upi'); return null; },
     async signOut() { if (failOut) throw Error('Sign out failed'); account.signedIn = false; },
   };
-  const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, loadClerk: async () => ({ addListener() {} }), createAccount: () => account,
+  const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, signInSite: site, loadClerk: async () => ({ addListener() {} }), createAccount: () => account,
     document: { getElementById: $, addEventListener() {} }, createPaymentQr: () => ({ close() { calls.push('closeQr'); }, open() {} }),
     createAccessGate: () => ({sync(){}}), applyMode(){}, cloudEnabled:false,
     normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem, normalizeUpi, upiProblem,
@@ -66,4 +66,11 @@ test('Sign in stays visible without local keys and failed sign-out keeps the cur
   await f.$('accountButton').onclick({}); assert.equal(f.$('signInUnavailable').hidden, false); assert.equal(f.$('emailForm').hidden, true);
   const g = await fixture({ signedIn: true, handle: 'asha_i' }); g.context.openProfile(false); g.failOut(); await g.$('signOut').onclick();
   assert.equal(g.account.signedIn, true); assert.equal(g.context.profile.handle, 'asha_i'); assert.equal(g.$('profileDialog').open, true); assert.match(g.$('profileError').textContent, /Sign out failed/);
+});
+
+
+test('a production alias offers the main site without attempting auth or moving the current ledger',async()=>{
+  const f=await fixture({site:'https://voicesplit.myfingrid.com/'});await f.$('accountButton').onclick({});
+  assert.equal(f.$('emailForm').hidden,true);assert.equal(f.$('signInDomainNotice').hidden,false);assert.equal(f.$('signInSiteLink').href,'https://voicesplit.myfingrid.com/');
+  assert.equal(f.context.account,null);assert.equal(f.calls.length,0);
 });
