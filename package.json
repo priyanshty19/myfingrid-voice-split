@@ -14,7 +14,8 @@
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
     "test:cloud": "node scripts/verify-cloud.mjs",
-    "owner-sql": "node scripts/owner-sql.mjs"
+    "owner-sql": "node scripts/owner-sql.mjs",
+    "test:groups:db": "node scripts/check-personal-postgres.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",

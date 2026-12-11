@@ -1,6 +1,6 @@
 # Codebase map
 
-Updated: 11 December 2026. Source baseline: `ee2b200` on `origin/main`.
+Updated: 12 December 2026. Source baseline: `82c2094` on `origin/main`, plus `feat/shared-groups-invitations`.
 This maps the checked-out implementation, not the configuration or verification status of the live deployment.
 
 ## Start here
@@ -150,3 +150,21 @@ Sign-in protection: `lib/csp.js` and `vercel.json` must allow Clerk Protect scri
 Email-code completion: `public/account.js` retains Clerk’s verified signup/completed session across failed setup or activation, coalesces duplicate submits, and checks cancellation before activation. A verified `missing_requirements` signup resumes with `SignUp.update({})`; it never supplies invented required fields or treats verification alone as a session. `test/clerk-profile.test.js` covers retries, missing fields, duplicate events and cancelled completion.
 
 Profile recovery: `public/app.js` keeps sign-in and profile loading separate. `profileLoadState` in `public/index.html` shows loading/failure and a retry inside the account dialog. Missing handles resume username + optional UPI onboarding when the request succeeds. Clerk session notifications close stale sign-in forms; authenticated email submissions route to Profile. Concurrent profile requests share one load; `public/account.js` rejects responses after a session/account switch. Controlled coverage lives in `test/account-screen.test.js` and `test/clerk-profile.test.js`.
+
+
+## Account-owned shared groups (first step)
+
+This is a separate membership model from the anonymous guest ledger and Business shops. Existing group/expense mathematics, browser personas and private backups remain on their original path. Shared expense records, settlements, guest migration and recipient UPI sharing are not implemented in this step.
+
+| File | Responsibility |
+| --- | --- |
+| [shared-groups.js](../public/shared-groups.js) | Account group cards/inbox, exact account selection, editable create/invite/respond/revoke review, explicit Good to go, polling, failed-write recovery and account/cancellation guards. |
+| [shared-groups-client.js](../public/shared-groups-client.js) | Bounded, no-store Clerk-authorized requests; cancellation and late-account-response checks. |
+| [shared-group-rules.js](../public/shared-group-rules.js) | Strict command shapes, exact usernames, UUIDs, group names and expected versions. Acting account IDs are not accepted from the browser. |
+| [shared-group-voice.js](../public/shared-group-voice.js) | Conservative English/Hindi/Hinglish group/invitation routing, literal/spelled handles, focused unresolved-name review and compound-expense blocking. |
+| [personal-groups-endpoint.js](../lib/personal-groups-endpoint.js), [api/personal-groups.js](../api/personal-groups.js) | `/api/personal-groups`: verified Clerk actor, strict requests, safe errors and private transactional RPC calls. Wired into the local router and Vercel config. |
+| [shared_personal_groups migration](../supabase/migrations/20261211192312_shared_personal_groups.sql) | Groups, stable account memberships, expiring invitations, append-only events, request receipts, per-account quotas and one server-only RPC. RLS/revoked browser privileges; explicit actor/member/recipient checks inside SQL. |
+| [personal_groups.sql](../supabase/tests/personal_groups.sql), [check-personal-postgres.mjs](../scripts/check-personal-postgres.mjs) | Real Postgres permission/lifecycle/rollback checks and overlapping duplicate-request transactions against an isolated loopback database. |
+| [shared-groups tests](../test/shared-groups.test.js), [UI tests](../test/shared-groups-ui.test.js), [endpoint tests](../test/shared-groups-endpoint.test.js) | Voice/rule/client, review/cancellation/retry and Clerk-bound endpoint regressions. |
+
+`app.js` routes captured/typed shared commands before the local workspace parser/AI path, leaving the existing microphone consent and tap behavior intact. Account switches clear the old shared state and discard old profile responses. `index.html` owns the shared review/details dialogs and keeps private groups separately labelled. `scripts/owner-sql.mjs` includes the migration and rolled-back SQL tests; CI has a separate Postgres 17 job. See [verification](SHARED_GROUPS_VERIFICATION.md) for actual checks and remaining device/production checks.

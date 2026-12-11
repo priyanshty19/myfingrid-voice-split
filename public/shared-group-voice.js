@@ -1,0 +1,64 @@
+import {exactHandle,sharedGroupName} from './shared-group-rules.js';
+const fold=s=>String(s??'').normalize('NFKC').toLowerCase().trim().replace(/[।.!?]+$/gu,'').replace(/\s+/gu,' ');
+const CREATE=/(?:\b(?:create|make|start)\b.*\bgroup\b|\b(?:naya|new)\s+group\b|\bgroup\b.*\b(?:banao|bana do|banado|banana)\b|(?:नया\s*)?ग्रुप.*(?:बनाओ|बना दो|बनाना)|(?:बनाओ|बना दो).*ग्रुप)/iu;
+const INVITE=/(?:\binvite\b|\badd\b|\bjodo\b|\bjoro\b|जोड़ो|जोड़ो|शामिल|आमंत्रित)/iu;
+const FINANCE=/(?:₹|\brupees?\b|\bpaid\b|\bpay\b|\btransaction\b|\bexpense\b|\bsplit\b|\bkharcha\b|\bsettle\b|\bowe\b|\bbalances?\b|खर्च|रुपये|भुगतान|बाँट|बांट)/iu;
+export function spokenHandles(text){
+  // Literal handles and an explicitly spoken “at username” only; no approximate name matching.
+  let source=text.replace(/(?:\bat|एट)\s+(?=[a-z0-9_])/giu,'@').replace(/\bunderscore\b|अंडरस्कोर/giu,'_');
+  const digits={zero:'0',one:'1',two:'2',three:'3',four:'4',five:'5',six:'6',seven:'7',eight:'8',nine:'9',शून्य:'0',एक:'1',दो:'2',तीन:'3',चार:'4',पांच:'5',पाँच:'5',छह:'6',सात:'7',आठ:'8',नौ:'9'};
+  const names=Object.keys(digits).join('|');
+  source=source.replace(new RegExp('(_\\s*)((?:(?:'+names+')\\s+)*(?:'+names+'))(?=\\s|$)','giu'),(_,prefix,words)=>prefix.trim()+words.trim().split(/\s+/u).map(word=>digits[word.toLowerCase()]).join(''));
+  return source;
+}
+function handlesOf(text){
+  const source=spokenHandles(text);
+  const found=[...source.matchAll(/@\s*([a-z0-9]+(?:\s*_\s*[a-z0-9]+)*)/giu)];
+  return found.map(m=>exactHandle(m[1].replace(/\s/gu,'')));
+}
+// Routing is conservative: anything resembling a shared account command stays out of the local ledger parser.
+export function sharedVoiceCommand(text,{groups=[],invitations=[],selectedGroupId=null}={}){
+  const words=String(text??'').trim(),norm=fold(words),create=CREATE.test(words),invite=INVITE.test(words);
+  const response=/\b(?:accept|join|decline|reject)\b|स्वीकार|अस्वीकार|मंजूर/iu.test(words)&&/\binvit(?:e|ation)\b|निमंत्रण|आमंत्रण/iu.test(words);
+  const matches=groups.filter(g=>norm.includes(fold(g.name)));
+  if(/\b(?:private|device|local)\s+group\b|निजी\s+ग्रुप/iu.test(words))return null;
+  if(FINANCE.test(words)&&!create&&!response&&!invite&&(matches.length||/\bshared\s+group\b/iu.test(words)))return {kind:'unsupported',handles:[],blocked:true,issue:'Shared expenses and settlement are the next step. This command has not been saved; your words are kept.'};
+  if(!create&&!response&&!invite)return null;
+  if(!create&&!response&&!selectedGroupId&&!matches.length&&!words.includes('@')&&!/\busername\b|\binvite\b|यूज़रनेम|यूजरनेम|आमंत्रित/iu.test(words))return null;
+  const result={kind:response?'respond':create?'create':'invite',handles:[],name:'',groupId:null,inviteId:null,decision:null,issue:'',blocked:false,needsPeople:false};
+  if(FINANCE.test(words)){result.blocked=true;result.issue='This review creates groups and invitations only. Keep expense or payment details for the next step; nothing has been saved.';return result;}
+  if(response){
+    if(/\b(?:not|don’t|don't)\b|मत|नहीं/iu.test(words)){result.blocked=true;result.issue='Choose Accept or Decline explicitly from the invitation list.';return result;}
+    const candidates=invitations.filter(i=>norm.includes(fold(i.groupName)));
+    if(candidates.length!==1){result.issue='Choose the invitation you want to respond to below.';return result;}
+    result.inviteId=candidates[0].id;result.decision=/\b(?:decline|reject)\b|अस्वीकार/iu.test(words)?'decline':'accept';return result;
+  }
+  try{result.handles=handlesOf(words);}catch(error){result.issue=error.message;return result;}
+  if(new Set(result.handles).size!==result.handles.length){result.blocked=true;result.issue='A username was repeated. Review the people once each.';return result;}
+  if(create){
+    let name=words.match(/\b(?:create|make|start)\s+(?!a\s+group\b|group\b)(?:a\s+)?(.+?)\s+group\b/iu)?.[1]
+      ??words.match(/^(?:कृपया\s+)?(.+?)\s+नाम\s+(?:का|से)\s+ग्रुप/u)?.[1]
+      ??words.match(/^(?!नया\s+ग्रुप)(.+?)\s+ग्रुप\s+(?:बनाओ|बना दो)/u)?.[1]
+      ??words.match(/(?:create|make|start)\s+(.+?)\s+(?:naam ka|नाम का)\s+group/iu)?.[1]
+      ??words.match(/^(.+?)\s+naam ka\s+group/iu)?.[1]
+      ??words.match(/\bgroup\s+(?:(?:named|called|name)\s+)?(.+?)(?=\s+(?:and\s+)?(?:invite|with|including|add|members?|aur|और)\b|$)/iu)?.[1]
+      ??words.match(/ग्रुप\s+(?:नाम\s+)?(.+?)(?=\s+(?:में|बनाओ|बना दो|और|के साथ|सदस्य|सदस्यों)|$)/u)?.[1]
+      ??words.match(/^(.+?)\s+(?:नाम का\s+)?ग्रुप/u)?.[1];
+    if(name){name=name.replace(/\s+(?:banao|bana do|banado|banana|banaye|bana do please)$/iu,'').replace(/^नाम\s+/u,'').trim();try{result.name=sharedGroupName(name);}catch{}}
+    if(!result.name)result.issue='What should the shared group be called?';
+  }else{
+    const selected=groups.find(g=>g.id===selectedGroupId);
+    if(matches.length>1)result.issue='Choose one shared group for these invitations.';
+    else if(matches.length===1)result.groupId=matches[0].id;
+    else if(selected)result.groupId=selected.id;
+    else result.issue='Choose the shared group to invite people to.';
+  }
+  if(!result.handles.length&&(invite||/\bwith\b|\bincluding\b|\bmembers\b|के साथ/iu.test(words))){result.needsPeople=true;result.issue ||= 'Enter the exact @usernames of the people to invite. Names alone do not link accounts.';}
+  // Account commands must be fully explained by their group, exact handles and command words.
+  // An extra unhandled name keeps the whole review blocked instead of silently dropping that person.
+  let residue=fold(spokenHandles(words)).replace(/@\s*[a-z0-9]+(?:\s*_\s*[a-z0-9]+)*/giu,'');
+  for(const name of [result.name,...groups.map(group=>group.name)].filter(Boolean).sort((a,b)=>b.length-a.length))residue=residue.replaceAll(fold(name),'');
+  residue=residue.replace(/\b(?:i|want|would|like|to|a|the|please|create|make|start|new|naya|group|named|called|name|invite|with|including|add|members|people|and|aur|them|mein|me|ko|karo|kar|do|banao|bana|banado|banana|naam|ka)\b|कृपया|नया|ग्रुप|नाम|का|से|बनाओ|बना दो|बनाना|के साथ|में|और|को|जोड़ो|जोड़ो|शामिल|आमंत्रित|सदस्यों|सदस्य|करो/giu,'').replace(/[\s,.;:&!।]+/gu,'');
+  if(result.handles.length&&residue){result.blocked=true;result.issue='Some words could not be matched to the group or exact @usernames. Edit your words so everyone to invite is explicit.';}
+  return result;
+}

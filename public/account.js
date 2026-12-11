@@ -60,6 +60,7 @@ export function createAccount({ clerk, fetcher = fetch }) {
     return path === '/api/profile' ? value.profile : value.upi;
   }
   return {
+    get identity() { return clerk.user?.id || null; },
     get signedIn() { return Boolean(clerk.user && clerk.session); },
     get waitingForCode() { return Boolean(pending); },
     // An existing account gets a sign-in code; a new email gets a sign-up code. Either way the person types the code.

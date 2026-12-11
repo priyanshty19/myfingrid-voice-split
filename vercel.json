@@ -53,6 +53,9 @@
     },
     "api/transcribe.js": {
       "maxDuration": 40
+    },
+    "api/personal-groups.js": {
+      "maxDuration": 15
     }
   }
 }
