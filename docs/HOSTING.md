@@ -147,3 +147,14 @@ Profile → **Show my payment QR** explicitly reveals the signed-in owner's encr
 ### Groq microphone transcription
 
 The same server-only `GROQ_API_KEY` enables `/api/transcribe` with `whisper-large-v3` (40-second Vercel function limit, 25-second provider timeout). Configure the key for Preview as well to test PR deployments. Completed microphone recordings are sent only after consent, in a bounded JSON body (2 MB raw audio, below Vercel's body limit), checked by the server, charged against the existing guest AI allowance and passed to Groq without storage. A transcription and any subsequent AI interpretation each consume a use. No quota migration is included. Key-free startup falls back to browser recognition/typing. See [voice setup and privacy](GROQ_SETUP.md#voice-transcription-11-december-2026).
+
+
+### Clerk Protect and sign-in layout
+
+The app must allow `https://*.protect.clerk.com` in script/frame sources and `https://*.protect.clerk.com:*` in connect sources. Clerk Device Intelligence uses non-default HTTPS ports; allowing only the instance host and Cloudflare Turnstile can block new sign-ups before an email code is sent. Keep `lib/csp.js` and `vercel.json` identical. No inline script/style or eval permission is added, and no Clerk protection is disabled.
+
+A suspicious-action error is a provider refusal, not proof that the email is invalid. The missing CSP sources were confirmed in this app; other causes require checking the matching reference in Clerk Application Logs. The existing `clerk.client.signUp` custom flow is a legacy API: Clerk's newer Challenge suspicious sign-ups currently requires supported UI/hooks, so allowing Device Intelligence alone does not prove that flow can render every newer challenge. Verify the instance's protection mode and a real signup before claiming it fixed. Keep the legacy CAPTCHA container until a deliberate flow migration.
+
+The email and code submit buttons have 16 px clearance from their input, with wrapped error text below. The keyboard focus ring remains visible.
+
+Sources: [Clerk CSP](https://clerk.com/docs/guides/secure/best-practices/csp-headers), [custom-flow challenge requirements](https://clerk.com/docs/js-frontend/guides/development/custom-flows/authentication/bot-sign-up-protection).

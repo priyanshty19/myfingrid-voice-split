@@ -525,6 +525,9 @@ dialog.coach::backdrop { background:transparent; }
 .handle-entry input { flex: 1; min-width: 0; }
 .member-handle { margin-left: 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .profile-footer { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+#emailForm > .primary, #codeForm > .primary { display: block; margin-top: 16px; }
+#signInError { margin: 14px 0 0; overflow-wrap: anywhere; }
+#signInError:empty { display: none; }
 #codeForm .text-button { display: block; margin: 6px auto 0; }
 .upi-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .upi-row small { color: var(--muted); font-size: 11px; }

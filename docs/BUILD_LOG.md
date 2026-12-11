@@ -1185,3 +1185,11 @@ The owner approved the receipt-scan plan (S1–S4) on 10 December. S1 is the mat
 - Updated README, setup/privacy/hosting guidance and codebase map. Preserved unrelated local pitch notes/artifacts without including them in this commit.
 - Verified: npm ci (0 reported vulnerabilities), 484/484 Node tests, syntax checks, static build and git diff --check. New controlled tests cover English/Hindi/Hinglish responses, media containers, guest/quota/provider errors, silence, oversize input, disclosure/permission, timeouts, cancellation, duplicate events, fresh entry and key-free server startup.
 - Limits: these are controlled recorder/provider tests, not real Groq audio or iPhone/Android/desktop microphone accuracy measurements. No real speech recordings were sent. PR deployment/CI checked separately after publication. Existing Clerk production DNS/setup blockers remain separate from this change.
+
+
+## 11 December 2026 — Sign-in Protect policy and form spacing
+
+- Owner reported a suspicious-action refusal and the Continue button touching the email field. Confirmed that the shared CSP omitted Clerk Protect script/frame hosts and HTTPS connections on the non-default ports required by Device Intelligence. Added only the documented `*.protect.clerk.com` sources (connect port wildcard) to Node and Vercel policies; retained no-inline/no-eval and existing ownership/session checks. No protection setting, identity check or CAPTCHA is disabled or bypassed.
+- Added 16 px space above email/code submit buttons and explicit wrapped error spacing below; the keyboard focus ring remains visible. Updated hosting guidance and codebase map.
+- Verified the policy regression failed before the change, then all 484 Node tests, syntax checks, static build and git diff --check passed. The local and Vercel policies remain equal.
+- Limits: the missing CSP allowance is confirmed, but the screenshot does not identify every protection that rejected this attempt. Current Clerk docs also say the existing legacy custom API cannot show the newer Challenge suspicious sign-ups dialog; inspect this production instance's mode/log reference and verify a real signup before declaring the refusal fully resolved. No real OTP or CAPTCHA completed. Browser visual checks and pending production redeployment remain blocked by Vercel's outstanding user identity-verification handoff.

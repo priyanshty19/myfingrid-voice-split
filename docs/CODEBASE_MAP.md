@@ -140,3 +140,6 @@ For a UI change, start in `app.js` or `khata-screen.js` and the HTML/CSS. For mo
 Original brand assets and provenance are under [public/assets/brand/](../public/assets/brand/). `dist/` is generated output. Local `output/`, `.local/`, environment files and pitch artifacts are not authoritative application source.
 
 Update this map when adding/removing an entry point, API, state schema, major feature module or operational command. Verify links against the checkout, record the new source baseline/date, and distinguish implementation from deployment evidence.
+
+
+Sign-in protection: `lib/csp.js` and `vercel.json` must allow Clerk Protect script/frame hosts and non-default HTTPS connection ports. `test/clerk-profile.test.js` checks those requirements and parity. `public/styles.css` owns email/code submit spacing; `public/account.js` still uses Clerk's legacy custom email-code API. Real challenge-mode compatibility is a separate verification from mocked email-code tests; see `docs/HOSTING.md`.
