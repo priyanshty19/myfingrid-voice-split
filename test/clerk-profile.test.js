@@ -176,6 +176,121 @@ test('sign-in: an existing email gets a sign-in code; a new one gets a sign-up c
   await assert.rejects(createAccount({ clerk: fakeClerk() }).verifyCode('123456'), /new code first/);
 });
 
+// Model Clerk's mutable signup resource, including a verified email with a missing password.
+function verifiedSignupClerk({ completeOnUpdate = true } = {}) {
+  const clerk = fakeClerk({ known: false });
+  const resource = {
+    status: 'missing_requirements', missingFields: ['password'],
+    verifications: { emailAddress: { status: 'unverified' } },
+    async prepareEmailAddressVerification() {},
+    async attemptEmailAddressVerification() {
+      clerk.log.push(['verify']);
+      if (this.verifications.emailAddress.status === 'verified') throw Error('This verification has already been verified.');
+      this.verifications.emailAddress.status = 'verified';
+      return this;
+    },
+    async update(fields) {
+      assert.deepEqual(fields, {}, 'never invent required account fields');
+      clerk.log.push(['update']);
+      if (completeOnUpdate) { this.status = 'complete'; this.createdSessionId = 'sess_verified'; this.missingFields = []; }
+      return this;
+    },
+  };
+  clerk.client.signUp.create = async () => resource;
+  return { clerk, resource };
+}
+
+test('verified signup completes remaining setup without sending its OTP twice', async () => {
+  const { clerk } = verifiedSignupClerk(), account = createAccount({ clerk });
+  await account.sendCode('asha@example.test');
+  await account.verifyCode('123456');
+  assert.deepEqual(clerk.log.filter(([name]) => name !== 'signIn.create'), [['verify'], ['update'], ['setActive', 'sess_verified']]);
+  assert.equal(account.signedIn, true);
+});
+
+test('a still-required field blocks activation, and Continue resumes the verified signup', async () => {
+  const { clerk, resource } = verifiedSignupClerk({ completeOnUpdate: false }), account = createAccount({ clerk });
+  await account.sendCode('asha@example.test');
+  await assert.rejects(account.verifyCode('123456'), /email is verified.*setup is incomplete/);
+  assert.equal(account.signedIn, false);
+  resource.update = async () => ({ status: 'complete', createdSessionId: 'sess_resumed' });
+  await account.verifyCode('123456');
+  assert.equal(clerk.log.filter(([name]) => name === 'verify').length, 1);
+  assert.deepEqual(clerk.log.at(-1), ['setActive', 'sess_resumed']);
+});
+
+test('an already-verified resource skips OTP verification entirely', async () => {
+  const { clerk, resource } = verifiedSignupClerk(), account = createAccount({ clerk });
+  await account.sendCode('asha@example.test');
+  resource.verifications.emailAddress.status = 'verified';
+  await account.verifyCode('');
+  assert.equal(clerk.log.some(([name]) => name === 'verify'), false);
+  assert.equal(account.signedIn, true);
+});
+
+test('failed session activation retries the accepted session, without another code attempt', async () => {
+  for (const known of [true, false]) {
+    const clerk = fakeClerk({ known }), account = createAccount({ clerk });
+    const activate = clerk.setActive; let calls = 0;
+    clerk.setActive = async args => { if (++calls === 1) throw Error('Network interrupted'); return activate(args); };
+    await account.sendCode('asha@example.test');
+    await assert.rejects(account.verifyCode('123456'), /code was accepted/);
+    await account.verifyCode('');
+    assert.equal(clerk.log.filter(([name]) => name.startsWith('attempt')).length, 1);
+    assert.equal(account.signedIn, true);
+  }
+});
+
+test('an interrupted verified signup update resumes without repeating email verification', async () => {
+  const { clerk, resource } = verifiedSignupClerk(), account = createAccount({ clerk });
+  const update = resource.update; let calls = 0;
+  resource.update = async fields => { if (++calls === 1) throw Error('Network interrupted'); return update.call(resource, fields); };
+  await account.sendCode('asha@example.test');
+  await assert.rejects(account.verifyCode('123456'), /email is verified/);
+  await account.verifyCode('');
+  assert.equal(clerk.log.filter(([name]) => name === 'verify').length, 1);
+  assert.equal(account.signedIn, true);
+});
+
+test('an already-verified error alone never proves email verification or grants a session', async () => {
+  const { clerk, resource } = verifiedSignupClerk(), account = createAccount({ clerk });
+  resource.attemptEmailAddressVerification = async () => { throw Object.assign(Error('verified'), { errors: [{ longMessage: 'This verification has already been verified.' }] }); };
+  await account.sendCode('asha@example.test');
+  await assert.rejects(account.verifyCode('123456'), /already been verified/);
+  assert.equal(clerk.log.some(([name]) => name === 'update' || name === 'setActive'), false);
+  assert.equal(account.signedIn, false);
+});
+
+test('duplicate submits share verification and activation', async () => {
+  const clerk = fakeClerk(), account = createAccount({ clerk });
+  const create = clerk.client.signIn.create; let finish;
+  clerk.client.signIn.create = async args => {
+    const resource = await create(args);
+    resource.attemptFirstFactor = () => { clerk.log.push(['verify']); return new Promise(resolve => { finish = resolve; }); };
+    return resource;
+  };
+  await account.sendCode('asha@example.test');
+  const first = account.verifyCode('123456'), second = account.verifyCode('123456');
+  finish({ status: 'complete', createdSessionId: 'sess_once' });
+  await Promise.all([first, second]);
+  assert.equal(clerk.log.filter(([name]) => name === 'verify').length, 1);
+  assert.equal(clerk.log.filter(([name]) => name === 'setActive').length, 1);
+});
+
+test('closing during verified signup completion cannot activate or replace a newer attempt', async () => {
+  const { clerk, resource } = verifiedSignupClerk(), account = createAccount({ clerk }); let finish;
+  resource.update = () => new Promise(resolve => { finish = resolve; });
+  await account.sendCode('asha@example.test');
+  const old = account.verifyCode('123456');
+  await new Promise(resolve => setImmediate(resolve));
+  account.cancelCode();
+  await account.sendCode('kabir@example.test');
+  finish({ status: 'complete', createdSessionId: 'sess_old' });
+  await assert.rejects(old, /cancelled/);
+  assert.equal(account.waitingForCode, true);
+  assert.equal(account.signedIn, false);
+});
+
 test('sign-in: the profile is fetched with the Clerk session token, and errors keep their field', async () => {
   const clerk = fakeClerk(), account = createAccount({ clerk, fetcher: async (url, options) => {
     assert.equal(url, '/api/profile');
