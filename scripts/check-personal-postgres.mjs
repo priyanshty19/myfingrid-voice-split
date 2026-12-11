@@ -3,8 +3,8 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const run=promisify(execFile),connection=process.env.PERSONAL_TEST_DATABASE_URL;
 if(!connection)throw Error('Set PERSONAL_TEST_DATABASE_URL to an isolated loopback Postgres test database.');
-const url=new URL(connection);
-if(!['postgres:','postgresql:'].includes(url.protocol)||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('Personal SQL checks require an isolated loopback database.');
+let url;try{url=new URL(connection);}catch{throw Error('Personal SQL checks require a valid isolated loopback database URL.');}
+if(url.search||url.hash||!['postgres:','postgresql:'].includes(url.protocol)||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('Personal SQL checks require an isolated loopback database.');
 const sql=async query=>(await run('psql',[connection,'-X','-v','ON_ERROR_STOP=1','-At','-c',query],{maxBuffer:1_000_000})).stdout.trim();
 await run('psql',[connection,'-X','-v','ON_ERROR_STOP=1','-f','supabase/tests/personal_groups.sql'],{maxBuffer:1_000_000});
 // Distinct transactions deliberately overlap. A lost response/retry must create one group and one membership.
