@@ -6,7 +6,7 @@ import { verifySession, frontendApi, keyStore } from '../lib/clerk-auth.js';
 import { handleProfile } from '../lib/profile-endpoint.js';
 import { routeFor } from '../lib/router.js';
 import { contentSecurityPolicy } from '../lib/csp.js';
-import { createAccount, frontendApi as browserFrontendApi, accountEnabled } from '../public/account.js';
+import { createAccount, loadClerk, productionSignInUrl, frontendApi as browserFrontendApi, accountEnabled } from '../public/account.js';
 import { normalizeHandle, handleProblem } from '../public/profile-rules.js';
 
 // Fictional Clerk development instance and keys, made for this test only.
@@ -219,4 +219,21 @@ test('a token arriving after an account switch cannot send profile or UPI input 
   const account=createAccount({clerk,fetcher:async()=>{calls++;return Response.json({});}});
   const saving=account.saveUpi('asha@ybl');clerk.user={id:'user_B'};clerk.session={getToken:async()=> 'other'};finish('old');
   await assert.rejects(saving,/account changed/);assert.equal(calls,0);
+});
+
+
+test('production Clerk keys keep sign-in on their configured domain, without navigating saved ledgers', async () => {
+  const key = 'pk_live_' + Buffer.from('clerk.voicesplit.myfingrid.com$').toString('base64');
+  for (const host of ['myfingrid-voice-split.vercel.app', 'localhost', 'voicesplit.myfingrid.com.evil.example']) assert.equal(productionSignInUrl(key, host), 'https://voicesplit.myfingrid.com/');
+  for (const host of ['voicesplit.myfingrid.com', 'sub.voicesplit.myfingrid.com']) assert.equal(productionSignInUrl(key, host), null);
+  assert.equal(productionSignInUrl(PUBLISHABLE, 'preview.vercel.app'), null);
+  let touched = false;
+  await assert.rejects(loadClerk({publishableKey:key,win:{location:{hostname:'myfingrid-voice-split.vercel.app'}},doc:{createElement(){touched=true;}}}), /voicesplit.myfingrid.com/);
+  assert.equal(touched,false, 'no provider script or request on the unsupported host');
+});
+test('non-JSON sign-in failures show readable recovery guidance and do not fall through to sign-up', async () => {
+  const clerk=fakeClerk();clerk.client.signIn.create=async()=>{throw new SyntaxError('Unexpected token T, The page could not be found');};
+  const account=createAccount({clerk});
+  await assert.rejects(account.sendCode('asha@example.test'),error=>/sign-in service/i.test(error.message)&&!/Unexpected token/.test(error.message));
+  assert.equal(account.waitingForCode,false);assert.equal(clerk.log.length,0);
 });

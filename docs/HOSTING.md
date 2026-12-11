@@ -158,3 +158,12 @@ A suspicious-action error is a provider refusal, not proof that the email is inv
 The email and code submit buttons have 16 px clearance from their input, with wrapped error text below. The keyboard focus ring remains visible.
 
 Sources: [Clerk CSP](https://clerk.com/docs/guides/secure/best-practices/csp-headers), [custom-flow challenge requirements](https://clerk.com/docs/js-frontend/guides/development/custom-flows/authentication/bot-sign-up-protection).
+
+
+### Production sign-in domain
+
+Clerk production keys are bound to `voicesplit.myfingrid.com` and its configured subdomains, not `myfingrid-voice-split.vercel.app` or arbitrary preview/local origins. Production sign-in on an unsupported hostname now shows a link to the configured site before loading Clerk or submitting email. The main site opens separately; the app does not redirect, export, merge or move the old origin's device-local/guest ledger automatically. These origins retain separate browser storage and guest sessions.
+
+Use development Clerk keys for previews/local email-code verification. The production host is derived from the validated publishable-key Frontend API hostname (`clerk.<site>`); no secret or additional provider allowlist bypass is involved. Raw JSON parse failures from an unavailable/misrouted provider become a readable recovery message, without falling through to create another account.
+
+Official guidance: [Clerk on Vercel](https://clerk.com/docs/guides/development/deployment/vercel).

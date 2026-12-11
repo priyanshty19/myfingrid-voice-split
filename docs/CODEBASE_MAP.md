@@ -143,3 +143,6 @@ Update this map when adding/removing an entry point, API, state schema, major fe
 
 
 Sign-in protection: `lib/csp.js` and `vercel.json` must allow Clerk Protect script/frame hosts and non-default HTTPS connection ports. `test/clerk-profile.test.js` checks those requirements and parity. `public/styles.css` owns email/code submit spacing; `public/account.js` still uses Clerk's legacy custom email-code API. Real challenge-mode compatibility is a separate verification from mocked email-code tests; see `docs/HOSTING.md`.
+
+
+`public/account.js` also derives `signInSite` from the production publishable key and current hostname. `public/app.js` shows the main-site link in `signInDomainNotice` on unsupported production origins, before loading Clerk or sending email. It never moves browser/guest storage between origins. Account UI and Clerk profile tests cover this guard and readable non-JSON provider errors.

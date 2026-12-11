@@ -1,7 +1,7 @@
 import { balances, simplifyBalances, money, today, validateDraft, commitDraft, commitGroup, commitMembers, seedState } from './domain.js';
 import { sealChain, restartChain, verifyChain, deviceSigner } from './ledger-chain.js';
 import { dueOccurrences, nextDueDate, commitRecurring, updateRecurring, skipOccurrence, setPaused } from './recurring.js';
-import { accountEnabled, loadClerk, createAccount } from './account.js';
+import { accountEnabled, signInSite, loadClerk, createAccount } from './account.js';
 import { normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem } from './profile-rules.js';
 import { normalizeUpi, upiProblem } from './upi-rules.js';
 import { createPaymentQr } from './payment-qr.js';
@@ -1080,7 +1080,7 @@ async function loadProfile(){
 // Loads Clerk once; a failed load (offline, blocked) is retried by the next tap on Sign in.
 let accountLoading=null;
 function startAccount(){
-  if(!accountEnabled||account)return Promise.resolve();
+  if(!accountEnabled||signInSite||account)return Promise.resolve();
   showAccount();
   accountLoading??=(async()=>{
     try{
@@ -1095,8 +1095,10 @@ function startAccount(){
 function showCodeStep(on){$('emailForm').hidden=on;$('codeForm').hidden=!on;$('signInError').textContent='';}
 function openSignIn(event){
   showCodeStep(false);$('signInEmail').value='';$('signInCode').value='';
-  $('emailForm').hidden=!accountEnabled;$('signInUnavailable').hidden=accountEnabled;
-  openDialog($('signInDialog'),event);$('signInEmail').focus();
+  $('emailForm').hidden=!accountEnabled||Boolean(signInSite);$('signInUnavailable').hidden=accountEnabled;
+  $('signInDomainNotice').hidden=!signInSite;
+  if(signInSite)$('signInSiteLink').href=signInSite;
+  openDialog($('signInDialog'),event);if(signInSite)$('signInSiteLink').focus();else $('signInEmail').focus();
 }
 async function busy(form,task,errorBox){
   form.dataset.busy='true';
@@ -1107,7 +1109,7 @@ async function busy(form,task,errorBox){
 async function openAccount(event){
   if(!account?.signedIn){
     openSignIn(event);
-    if(accountEnabled&&!account){$('signInError').textContent='Loading sign-in…';await startAccount();$('signInError').textContent=account?'':'Could not load sign-in. Check your connection and try again.';}
+    if(accountEnabled&&!signInSite&&!account){$('signInError').textContent='Loading sign-in…';await startAccount();$('signInError').textContent=account?'':'Could not load sign-in. Check your connection and try again.';}
     return;
   }
   if(!profile){await loadProfile();if(!profile)return;}
