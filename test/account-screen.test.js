@@ -6,18 +6,19 @@ import { normalizeHandle, handleProblem, normalizeDisplayName, displayNameProble
 import { normalizeUpi, upiProblem } from '../public/upi-rules.js';
 
 // Runs the real account UI handlers with a minimal DOM/account substitute; no email or database writes.
-async function fixture({ signedIn = false, handle = null, enabled = true, site = null } = {}) {
+async function fixture({ signedIn = false, handle = null, enabled = true, site = null, profileFails = false } = {}) {
   const nodes = new Map(), calls = [];
   const $ = id => { if (!nodes.has(id)) nodes.set(id, { id, value: '', hidden: false, textContent: '', dataset: {}, open: false, events: {},
     focus() {}, setAttribute() {}, querySelectorAll() { return []; }, addEventListener(name, f) { (this.events[name] ||= []).push(f); },
     close() { this.open = false; for (const f of this.events.close || []) f(); } }); return nodes.get(id); };
+  let sessionListener;
   let savedProfile = { id: 'p1', handle, displayName: null }, failUpi = false, failOut = false;
   const account = { signedIn, cancelCode() {}, async sendCode() { calls.push('sendCode'); return 'signUp'; }, async verifyCode() { calls.push('verifyCode'); account.signedIn = true; },
-    async profile() { calls.push('profile'); return savedProfile; }, async saveProfile(fields) { calls.push('saveProfile'); savedProfile = { ...savedProfile, ...fields }; return savedProfile; },
+    async profile() { calls.push('profile'); if(profileFails)throw Error('Profiles are unavailable right now. Try again.'); return savedProfile; }, async saveProfile(fields) { calls.push('saveProfile'); savedProfile = { ...savedProfile, ...fields }; return savedProfile; },
     async saveUpi(id) { calls.push(['saveUpi', id]); if (failUpi) throw Error('offline'); return { masked: 'a***@ybl' }; }, async upi() { calls.push('upi'); return null; },
     async signOut() { if (failOut) throw Error('Sign out failed'); account.signedIn = false; },
   };
-  const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, signInSite: site, loadClerk: async () => ({ addListener() {} }), createAccount: () => account,
+  const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, signInSite: site, loadClerk: async () => ({ addListener(listener) { sessionListener=listener; } }), createAccount: () => account,
     document: { getElementById: $, addEventListener() {} }, createPaymentQr: () => ({ close() { calls.push('closeQr'); }, open() {} }),
     createAccessGate: () => ({sync(){}}), applyMode(){}, cloudEnabled:false,
     normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem, normalizeUpi, upiProblem,
@@ -27,7 +28,7 @@ async function fixture({ signedIn = false, handle = null, enabled = true, site =
   const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   vm.runInContext(source.slice(source.indexOf('// Optional sign-in (account.js,')), context);
   await context.startAccount();
-  return { $, context, account, calls, failUpi() { failUpi = true; }, failOut() { failOut = true; }, submit: id => $(id).onsubmit({ preventDefault() {} }) };
+  return { $, context, account, calls, recoverProfile() { profileFails=false; }, sessionChanged() { sessionListener?.(); }, failUpi() { failUpi = true; }, failOut() { failOut = true; }, submit: id => $(id).onsubmit({ preventDefault() {} }) };
 }
 
 test('a new email passes one code flow into onboarding; username is required and UPI is optional', async () => {
@@ -73,4 +74,56 @@ test('a production alias offers the main site without attempting auth or moving 
   const f=await fixture({site:'https://voicesplit.myfingrid.com/'});await f.$('accountButton').onclick({});
   assert.equal(f.$('emailForm').hidden,true);assert.equal(f.$('signInDomainNotice').hidden,false);assert.equal(f.$('signInSiteLink').href,'https://voicesplit.myfingrid.com/');
   assert.equal(f.context.account,null);assert.equal(f.calls.length,0);
+});
+
+
+test('profile failure opens a visible retry state; recovery resumes username and optional UPI onboarding', async()=>{
+  const f=await fixture({signedIn:true,profileFails:true});
+  assert.equal(f.$('profileDialog').open,true);
+  assert.equal(f.$('profileForm').hidden,true);
+  assert.equal(f.$('profileLoadState').hidden,false);
+  assert.match(f.$('profileLoadMessage').textContent,/do not need to sign in again/);
+  assert.equal(f.$('retryProfile').hidden,false);
+  await f.$('accountButton').onclick({});
+  assert.equal(f.$('signInDialog').open,false);
+  f.recoverProfile();await f.$('retryProfile').onclick({});
+  assert.equal(f.$('profileForm').hidden,false);
+  assert.equal(f.$('profileLoadState').hidden,true);
+  assert.equal(f.$('profileHandle').required,true);
+  assert.equal(f.$('onboardingUpiRow').hidden,false);
+  assert.ok(!f.calls.includes('sendCode'));
+});
+
+test('a signed-in user cannot reopen or submit the email sign-in form',async()=>{
+  const f=await fixture({signedIn:true,handle:'asha_i'});
+  f.context.openSignIn({});
+  assert.equal(f.$('signInDialog').open,false);
+  assert.equal(f.$('profileDialog').open,true);
+  f.$('signInDialog').open=true;await f.submit('emailForm');
+  assert.equal(f.$('signInDialog').open,false);
+  assert.ok(!f.calls.includes('sendCode'));
+});
+
+test('profile retries share an in-flight load, and signing out discards the late result',async()=>{
+  const f=await fixture({signedIn:true,handle:'asha_i'});let finish,loads=0;
+  f.context.profile=null;
+  f.account.profile=()=>{loads++;return new Promise(resolve=>{finish=resolve;});};
+  const first=f.$('accountButton').onclick({});
+  const second=f.$('accountButton').onclick({});
+  assert.equal(loads,1);
+  assert.equal(f.$('retryProfile').hidden,true);
+  f.account.signedIn=false;
+  finish({id:'old',handle:null});await Promise.all([first,second]);
+  assert.equal(f.context.profile,null);
+});
+
+
+test('a Clerk signed-in notification closes stale sign-in UI and starts onboarding once',async()=>{
+  const f=await fixture();f.$('signInDialog').open=true;
+  f.account.signedIn=true;f.sessionChanged();f.sessionChanged();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.$('signInDialog').open,false);
+  assert.equal(f.$('profileDialog').open,true);
+  assert.equal(f.$('profileHandle').required,true);
+  assert.equal(f.calls.filter(call=>call==='profile').length,1);
 });
