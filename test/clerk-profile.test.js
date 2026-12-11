@@ -192,10 +192,11 @@ test('sign-in: the profile is fetched with the Clerk session token, and errors k
 test('the CSP allows Clerk and Turnstile, no inline code, and vercel.json matches the local server', () => {
   const policy = contentSecurityPolicy(), vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.equal(vercel.headers[0].headers.find(h => h.key === 'Content-Security-Policy').value, policy);
-  assert.match(policy, /script-src 'self' https:\/\/\*\.clerk\.accounts\.dev https:\/\/clerk\.voicesplit\.myfingrid\.com https:\/\/challenges\.cloudflare\.com;/);
-  assert.match(policy, /frame-src https:\/\/challenges\.cloudflare\.com;/);
+  assert.match(policy, /script-src 'self' https:\/\/\*\.clerk\.accounts\.dev https:\/\/clerk\.voicesplit\.myfingrid\.com https:\/\/challenges\.cloudflare\.com https:\/\/\*\.protect\.clerk\.com;/);
+  assert.match(policy, /frame-src https:\/\/challenges\.cloudflare\.com https:\/\/\*\.protect\.clerk\.com;/);
+  assert.match(policy, /connect-src [^;]* https:\/\/\*\.protect\.clerk\.com:\*;/, 'Device Intelligence requires non-default HTTPS ports too');
   assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
-  assert.match(contentSecurityPolicy('clerk.example.in'), /connect-src [^;]* https:\/\/clerk\.example\.in;/);
+  assert.match(contentSecurityPolicy('clerk.example.in'), /connect-src [^;]* https:\/\/clerk\.example\.in(?: |;)/);
   assert.ok(vercel.functions['api/profile.js']);
 });
 
