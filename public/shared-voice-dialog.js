@@ -16,7 +16,9 @@ export function createSharedVoiceDialog({doc, openDialog, speech, language, getO
   }
   function back() {
     const previous = close();
-    if (previous && previous.owner === getOwner()) returnToGroup(previous.groupId);
+    if (!previous || previous.owner !== getOwner()) return;
+    if (previous.callbacks?.onCancel) previous.callbacks.onCancel();
+    else returnToGroup(previous.groupId);
   }
   function type(message = '') {
     if (!session) return;
@@ -29,7 +31,9 @@ export function createSharedVoiceDialog({doc, openDialog, speech, language, getO
   }
   function finish(result) {
     const previous = close();
-    if (previous && previous.owner === getOwner()) review(previous.groupId, result);
+    if (!previous || previous.owner !== getOwner()) return;
+    if (previous.callbacks?.onReview) previous.callbacks.onReview(result);
+    else review(previous.groupId, result);
   }
   byId('stopGroupVoice').onclick = () => {
     if (session && !session.typing) speech.finish();
@@ -43,11 +47,11 @@ export function createSharedVoiceDialog({doc, openDialog, speech, language, getO
   };
   return {
     get groupId() { return session?.groupId; },
-    open(groupId, name) {
+    open(groupId, name, callbacks) {
       close();
       const owner = getOwner();
       if (!owner) return;
-      session = {groupId, owner, typing: false};
+      session = {groupId, owner, callbacks, typing: false};
       byId('groupVoiceTitle').textContent = name;
       byId('groupVoiceControls').hidden = false;
       byId('groupVoiceForm').hidden = true;
