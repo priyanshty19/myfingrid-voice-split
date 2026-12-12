@@ -236,3 +236,29 @@ test('finishing a review clears its speech and corrections before opening anothe
   assert.equal(f.find('p','Latest correction · Change the second expense to 600'),undefined);
   assert.equal(f.input('Purpose').value,'');assert.equal(f.writes.length,1);
 });
+test('held reviews remain independent across two groups and two signed-in members on the same device',async()=>{
+  const other={...group,id:crypto.randomUUID(),name:'Flat'};
+  const store=new Map();
+  const held=[
+    [group,actor,'tea',100],
+    [other,actor,'dinner',900],
+    [group,group.members[1].profileId,'repairs',500]
+  ];
+  for(const [g,owner,purpose,value] of held){
+    const f=fixture(g,store);
+    f.switchOwner(owner);
+    f.ledger.open(g,'I paid '+value+' for '+purpose+', split equally between everyone.','expense');
+    await tick();assert.equal(f.writes.length,0);f.ledger.reset();
+  }
+  assert.equal(store.size,3);
+  for(const [g,owner,purpose,value] of [...held].reverse()){
+    const f=fixture(g,store);f.switchOwner(owner);
+    f.ledger.open(g);await tick();f.button('Resume expense review').onclick();
+    assert.equal(f.input('Purpose').value,purpose);
+    assert.equal(f.input('Paid by').value,owner);
+    assert.equal(f.input('Amount (₹)').value,String(value));
+    await f.button('Good to go').onclick();
+    assert.equal(f.writes.length,1);assert.equal(f.writes[0].groupId,g.id);
+  }
+  assert.equal(store.size,0);
+});

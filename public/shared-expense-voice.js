@@ -1,5 +1,6 @@
 import {sharedExpenseFields} from './conversation.js';
 import {expenseClauses,normalizeExpenseClause} from './shared-expense-clauses.js';
+import {isSpokenNumberName} from './numbers.js';
 import {isReservedMemberName} from './language.js';
 import {today} from './domain.js';
 import {toDevanagari} from './hinglish.js';
@@ -45,7 +46,7 @@ export function sharedExpenseRows(text,group,actor,mappings={}) {
     accounts.set(token.toLowerCase(),p);
     handles.set('@'+p.handle.toLowerCase(),token);
     for(const literal of [p.displayName,p.handle,toDevanagari(p.displayName||p.handle)]){
-      if(!literal||isReservedMemberName(literal))continue;
+      if(!literal||isReservedMemberName(literal)||isSpokenNumberName(literal))continue;
       const key=literal.toLowerCase();
       if(!aliases.has(key))aliases.set(key,new Set());
       aliases.get(key).add(token);
@@ -53,13 +54,24 @@ export function sharedExpenseRows(text,group,actor,mappings={}) {
     return {id:p.profileId,name:token};
   });
   // A deliberate mapping belongs to this review; a verified @handle always identifies its account.
+  const mappedNumbers=new Set();
   for(const [name,profileId] of Object.entries(mappings||{})){
     const index=group.members.findIndex(p=>p.profileId===profileId);
-    if(index>=0&&name.trim()&&!name.startsWith('@')&&!isReservedMemberName(name))aliases.set(name.trim().toLowerCase(),new Set([tokens[index]]));
+    const key=name.trim().toLowerCase();
+    if(index<0||!key||handles.has(key)||isReservedMemberName(key))continue;
+    aliases.set(key,new Set([tokens[index]]));
+    if(isSpokenNumberName(key))mappedNumbers.add(key);
   }
   const names=[...handles.keys(),...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|');
-  if(names)words=words.replace(new RegExp('(?<![@\\p{L}\\p{M}\\d_])(?:'+names+')(?![\\p{L}\\p{M}\\d_])','giu'),name=>{
+  if(names)words=words.replace(new RegExp('(?<![@\\p{L}\\p{M}\\d_])(?:'+names+')(?![\\p{L}\\p{M}\\d_])','giu'),(name,offset,source)=>{
     const key=name.toLowerCase(),matches=aliases.get(key);
+    if(mappedNumbers.has(key)){
+      const before=source.slice(0,offset),after=source.slice(offset+name.length);
+      const payerOrShare=/^\s+(?:paid|spent|covered|owes?|pays?|ne\b|ने(?=\s))/iu.test(after);
+      const participant=/(?:\b(?:between|among|with|except|excluding|and|aur)|और)\s*$/iu.test(before)&&
+        /^(?:\s*(?:[,.;!?।]|$)|\s+(?:and|aur|equally|evenly)\b|\s+और)/iu.test(after);
+      if(!payerOrShare&&!participant)return name;
+    }
     return handles.get(key)||(matches?.size===1?[...matches][0]:name);
   });
   const labels=value=>String(value||'').replace(new RegExp(prefix+'[a-z]+','giu'),s=>'@'+accounts.get(s.toLowerCase())?.handle);

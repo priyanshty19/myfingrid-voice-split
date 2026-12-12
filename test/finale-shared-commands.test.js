@@ -181,3 +181,48 @@ test('contradictory equal and named percentage instructions require a decision',
   const review=rows('I paid 900 for dinner, split equally between everyone. Piyush pays 70% and Shivam pays 30%.');
   assert.match(review[0].needsClarification,/equal/);assert.throws(()=>submit(review));
 });
+test('extra bills without a repeated payer preserve both purposes when quantities are spelled',()=>{
+  for(const ending of [
+    'another 500 on snacks','another five hundred on snacks','an additional five hundred for snacks',
+    'a further five hundred on snacks'
+  ]){
+    const bills=submit(rows('I spent 900 on dinner and '+ending+', split equally between everyone.'));
+    assert.deepEqual(bills.map(b=>[b.amount,b.description]),[[90000,'dinner'],[50000,'snacks']]);
+  }
+  const unpunctuated=submit(rows('I spent 900 on dinner five hundred for snacks, split equally between everyone.'));
+  assert.deepEqual(unpunctuated.map(b=>b.amount),[90000,50000]);
+  const unclear=rows('I spent 900 on dinner five hundred snacks, split equally between everyone.');
+  assert.match(unclear[0].needsClarification,/900, five hundred/);
+  assert.throws(()=>submit(unclear));
+});
+test('word-number handles cannot consume a total, even after mapping that spoken name to the payer',()=>{
+  const u={...group,members:[speaker,{...second,displayName:'Two',handle:'two'},third]};
+  const words='Two paid two hundred for chai, split equally between Two and Shivam.';
+  assert.throws(()=>submit(rows(words,u),u));
+  const [item]=submit(rows(words,u,{Two:second.profileId}),u);
+  assert.equal(item.amount,20000);assert.equal(item.paidById,second.id);assert.deepEqual(item.participants,[second.id,third.id]);
+  const [exact]=submit(rows(words.replace('Two paid','@two paid').replace('between Two','between @two'),u),u);
+  assert.deepEqual(exact,item);
+});
+test('an unrecognised handle with digits is a separate payer and can be mapped deliberately',()=>{
+  const source='I paid 900 for dinner, split equally between everyone. @new_500 paid two hundred for snacks, split equally between everyone.';
+  const review=rows(source);assert.equal(review.length,2);assert.deepEqual(review[1].unresolvedNames,['@new_500']);assert.throws(()=>submit(review));
+  const items=submit(rows(source,group,{'@new_500':second.profileId}));assert.deepEqual(items.map(i=>i.amount),[90000,20000]);
+  assert.deepEqual(items.map(i=>i.paidById),[speaker.id,second.id]);
+});
+test('date numbers, ratios and telephone numbers cannot become monetary totals or account matches',()=>{
+  for(const candidate of ['2026-12-09','12/12/26','2:1','98765 01234']){
+    const review=rows('I paid '+candidate+' for dinner, split equally between everyone.');
+    assert.throws(()=>submit(review));
+  }
+  const day=rows('I paid 900 on December 2 for dinner split equally between everyone');
+  assert.equal(day.length,1);assert.equal(day[0].amountText,'900');assert.equal(day[0].date,'');assert.throws(()=>submit(day));
+  const contact=rows('I paid 900 to 98765 01234 for dinner split equally between everyone');
+  assert.match(contact[0].needsClarification,/@username/);assert.throws(()=>submit(contact));
+});
+test('spoken Hindi and Hinglish money is shown as Western digits only in the financial phrase',async()=>{
+  const {numericAmounts}=await import('../public/numbers.js');
+  assert.equal(numericAmounts('Maine @nau_sau ko nau sau diye'),'Maine @nau_sau ko 900 diye');
+  assert.equal(numericAmounts('मैंने खाने के लिए नौ सौ दिए'),'मैंने खाने के लिए 900 दिए');
+  assert.equal(numericAmounts('Maine ek hazaar do sau kharch kiye'),'Maine 1200 kharch kiye');
+});

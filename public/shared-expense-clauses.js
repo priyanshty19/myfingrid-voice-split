@@ -2,7 +2,7 @@ import {numberToken, parseMoney} from './numbers.js';
 import {today} from './domain.js';
 
 const moneyRun=String.raw`(?:(?:₹|rs\.?|inr)\s*)?(?!and\b)${numberToken}(?:[ -]+(?!and\b)${numberToken}|\s+and\s+${numberToken})*(?:\s+(?:rupees?|rupaye|रुपये|रुपए))?`;
-const word=String.raw`(?!(?:and|then|aur|for|split|between|with|of|the)\b|और(?=\s))[\p{L}\p{M}@_]+`;
+const word=String.raw`(?!(?:and|then|aur|for|split|between|with|of|the)\b|और(?=\s))[@\p{L}][\p{L}\p{M}\p{N}_]*`;
 const words=String.raw`${word}(?:\s+${word}){0,2}`;
 const englishPayer=String.raw`(?:${words})\s+(?:paid|spent|covered)\b`;
 const payer=String.raw`(?:${englishPayer}|(?:${words})\s+(?:ne\b|ने(?=\s))|maine\b|मैंने)`;
@@ -10,6 +10,7 @@ const separators=String.raw`(?:[.!?।;,]\s*|\s+(?:and(?: then)?|then|aur|और
 const moneyAnywhere=new RegExp(String.raw`(?<![\p{L}\p{N}@_])${moneyRun}`,'iu');
 const paidClause=new RegExp(String.raw`^(?:${englishPayer}\s+(?=${moneyRun}|for\s+[^.!?।;,]+?(?:worth|costs?|₹|rupaye|rupees?)\s*(?=${moneyRun}))|(?:${words}\s+(?:ne|ने)|maine|मैंने)\s+[^.!?।;]*?(?:diye|diya|दिए|दिये|दिया|kharch|खर्च|bharwaya))`,'iu');
 const hasScope=/\b(?:split|share|divide|between|among|across|with|owes?|pays?|except|excluding|including|each|rest|ratio)\b|%/iu;
+const monthOrDatePart=/\b(?:january|february|march|april|may|june|july|august|september|october|november|december|group of|party of|table|room|flight|order|train|ratio)\s*$/iu;
 const trailingScope=/[,;.]?\s*(?:split|divide|share)\s+(?:(?:them|both|it|that)\s+)?(?:equally\s+|evenly\s+)?(?:between|among|across|with)\s+[^.!?।;]+[.!?।]?$/iu;
 
 function segmentPayers(text,tokenPrefix){
@@ -36,13 +37,14 @@ export function expenseClauses(text,tokenPrefix){
     for(let i=0;i<clauses.length-1;i++)if(!hasScope.test(clauses[i]))clauses[i]+=' '+commonScope;
   }
   return clauses.flatMap(clause=>{
-    const boundary=new RegExp(String.raw`(?:,(?!\d)\s*(?:and\s+)?|\s+(?:and(?: then)?|as well as|plus|then|aur|और)\s+|\s+(?=[₹\d]))(?=(${moneyRun})\s+(?:for|on)\s+)`,'giu');
+    const boundary=new RegExp(String.raw`(?:,(?!\d)\s*(?:and\s+)?|\s+(?:and(?: then)?|as well as|plus|then|aur|और)\s+|\s+)(?:(?:another|a further|an additional|an extra)\s+)?(?=(${moneyRun})\s+(?:for|on)\s+)`,'giu');
     const fragments=[];
     let start=0;
     for(const match of clause.matchAll(boundary)){
       try{parseMoney(match[1]);}catch{continue;}
       const earlier=clause.slice(start,match.index);
-      if(!moneyAnywhere.test(earlier)||/(?:₹|\brs\.?|\binr|\band|\bplus|\bor|\bya|या)\s*$/iu.test(earlier))continue;
+      if(!moneyAnywhere.test(earlier)||monthOrDatePart.test(earlier)||!/\b(?:for|on)\s+\S/iu.test(earlier)||
+         /(?:₹|\brs\.?|\binr|\band|\bplus|\bor|\bya|या)\s*$/iu.test(earlier))continue;
       fragments.push(earlier);start=match.index+match[0].length;
     }
     fragments.push(clause.slice(start));

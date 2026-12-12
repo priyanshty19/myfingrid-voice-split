@@ -10,6 +10,11 @@ const numberAliases=Object.fromEntries([...hindi.map((w,i)=>[w,String(i)]),...ro
 const numberWords=['one and a half',...Object.keys(small),...Object.keys(tens),'hundred',...Object.keys(scale),'point','and','dedh','dhai','sawa','saadhe','paune',...Object.keys(numberAliases)];
 // Number words must end at a word boundary, so “₹500 dosa” is not read as 500 + “do” (2). Digits may carry “k” (“15k”).
 export const numberToken='(?:[0-9०-९][0-9०-९,]*(?:\\.[0-9०-९]+)?(?:k(?![\\p{L}\\p{N}]))?|(?:'+numberWords.sort((a,b)=>b.length-a.length).join('|')+')(?![\\p{L}\\p{M}\\p{N}]))';
+const numberName=new RegExp('^'+numberToken+'$','iu');
+export function isSpokenNumberName(name){
+  if(numberName.test(name.trim()))return true;
+  try{parseMoney(name);return true;}catch{return false;}
+}
 const amountRun=`${numberToken}(?:[ -]+${numberToken})*`;
 // “15,000/-” and “2k bucks” mark money the same way “rupees” does.
 const currencyPattern=`(?<![\\p{L}\\p{N}])(?:(?:₹\\s*|\\brs\\.?\\s*|\\binr\\s*|\\b(?:rupees?|rupaye)\\s+|रुपये\\s+)(${amountRun})|(${amountRun})(?:\\s+(?:rupees?\\b|rupaye\\b|rupaya\\b|rupay\\b|rupe\\b|rupaiye\\b|bucks\\b|रुपये|रुपए|रुपया)|\\s*\\/-))`;
@@ -123,6 +128,8 @@ export function numericAmounts(text) {
   const asDigits=value=>{try{const paise=parseMoney(value);return String(Math.floor(paise/100))+(paise%100?'.'+String(paise%100).padStart(2,'0'):'');}catch{return value;}};
   if(new RegExp(`^${run}$`,'iu').test(text.trim()))return asDigits(text.trim());
   text=text.replace(new RegExp(`(^|[^\\p{L}\\p{N}])(${run})(\\s+(?:rupees?\\b|rupaye\\b|rupaya\\b|rupay\\b|rupe\\b|rupaiye\\b|रुपये|रुपए|रुपया))`,'giu'),(_match,before,amount,currency)=>before+asDigits(amount)+currency);
+  const hindiPayment=new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_@])((?!and\b)${run})(?=\s+(?:diye\b|diya\b|दिए|दिये|दिया|(?:kharch|खर्च)\s+(?:kiye|kiya|किए|किया)))`,'giu');
+  text=text.replace(hindiPayment,(_match,amount)=>asDigits(amount));
   return text.replace(new RegExp(`(₹\\s*|\\b(?:rs\\.?|inr|rupees?|rupaye|paid|spent|amount to|amount is|amount)\\s+|(?:राशि|रुपये)\\s+)(${run})`,'giu'),(_match,prefix,amount)=>prefix+asDigits(amount));
 }
 
@@ -130,7 +137,12 @@ export function numericAmounts(text) {
 export function sharedTotal(text) {
   const alternatives=/(?:^|[\s,])(?:or|ya|या)(?=$|[\s,])/iu.test(text);
   const source=alternatives?text.replace(/(?:^|[\s,])(?:or|ya|या)(?=$|[\s,])/giu,' ; '):text;
-  const {text:value,matches}=moneyMatches(source);
+  // Telephone numbers never identify a member or a financial amount, including a spaced Indian mobile number.
+  const contact=/(?<![@\p{L}\p{N}_])(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?![\p{L}\p{N}_])/u;
+  if(contact.test(source))return {amount:null,issue:'Use a joined member’s name or @username and state the expense amount separately.'};
+  const dateWords=/\b(?:on|dated)\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+20\d{2})?/giu;
+  const identified=/\b(?:room|table|seat|flight|train|order)\s+(?:number\s+|no\.?\s*)?\d+\b/giu;
+  const {text:value,matches}=moneyMatches(source.replace(dateWords,' ').replace(identified,' '));
   const nonMoney = /^\s*(?:%|:|(?:people|persons?|members?|participants?|of us|tickets?|items?|days?|percent(?:age)?|shares?|parts?|units?)\b)/iu;
   if(matches.some(match=>match.cue!=='currency'&&nonMoney.test(value.slice(match.end)))){
     return {amount:null,issue:'What was the expense total in rupees? I heard a count or allocation.'};
@@ -141,13 +153,22 @@ export function sharedTotal(text) {
   const quantity=new RegExp(String.raw`\bfor\s+(?:the\s+)?${amountRun}\s+(?!rupees?\b|bucks\b|shares?\b|parts?\b|percent\b)[a-z]+s\b`,'giu');
   rest=rest.replace(quantity,' ').replace(/\b(?:group|party|team) of \d+\b/giu,' ');
   rest=rest.replace(/\ball\s+(?:\d+|two|three|four|five)\s+of\s+us\b|\b\d+\s+(?:people|persons?|members?|tickets?|items?|nights?|days?|units?|km)\b/giu,' ');
-  const remaining=[...rest.matchAll(/(?<![\p{L}\p{M}\p{N}_@])\d+(?:[,.]\d+)*(?![\p{L}\p{M}\p{N}_])/gu)].map(m=>m[0]);
-  const spoken=new RegExp('(?:\\band|\\bplus|\\baur|और)\\s+((?!and\\b)'+amountRun+')','giu');
-  for(const m of rest.matchAll(spoken))if(!/\d/u.test(m[1]))remaining.push(m[1]);
+  // Imperative “do” and the postposition “saath” are also Hindi numerals in other contexts.
+  // Scan every remaining number phrase, including a second word-number without currency or punctuation.
+  rest=rest.replace(/(?:kar|baant|bant|de|likh)\s+do\b|(?:ke|mere|uske|inke)\s+saath\b|कर\s+दो|बाँट\s+दो|बांट\s+दो|के\s+साथ/giu,' ')
+    .replace(/@[\p{L}\p{M}\p{N}_]+/gu,' ');
+  const literal=new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_@])((?!and\b|और(?=\s))${amountRun})(?![\p{L}\p{M}\p{N}_])`,'giu');
+  const remaining=[];
+  for(const m of rest.matchAll(literal)){
+    const raw=m[1].replace(/(?:[ ,]+|\s+and|\s+और)+$/giu,'');
+    if(!raw)continue;
+    try{parseMoney(raw);remaining.push(raw);}catch{if(/[\d०-९]/u.test(raw))remaining.push(raw);}
+  }
   const values=matches.map(m=>m.raw.replace(/,+$/u,''));
   if(values.length>1||remaining.length&&values.length){
     return {amount:null,issue:'How should these amounts be recorded? '+[...values,...remaining].join(', ')+'. Specify a purpose for each expense or who owes each share.'};
   }
   if(alternatives)return {amount:null,issue:'Which alternative did you mean? Edit the words to keep one total and one allocation.'};
-  return {amount:amountIn(text),issue:''};
+  if(matches.length&&negativeAmount.test(value))throw Error('Please enter a positive total in rupees, with at most two decimal places.');
+  return {amount:values.length?parseMoney(values[0]):null,issue:''};
 }
