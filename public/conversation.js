@@ -215,7 +215,11 @@ function parseFields(text,draft,group,strict=false) {
     if(new Set(names).size!==names.length||found.ratio&&found.clauses.length){
       next.clarification='I heard competing allocations. Specify one share per person using one split method.';
     }
-    if(found.excluded.length&&/\b(?:including|include)\b/iu.test(text)){
+    if(named&&equal(text)&&found.clauses.some(c=>c.kind!=='rest')){
+      next.clarification='Should this be equal, or should each person pay the specified share? Choose one in the words and update the review.';
+    }
+    if(found.excluded.some(name=>names.includes(clean(name)))||
+       found.excluded.length&&/\b(?:including|include)\b/iu.test(text)){
       next.clarification='Which people should share this bill? I heard both an inclusion and an exclusion.';
     }
   }

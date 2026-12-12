@@ -173,3 +173,11 @@ test('an unallocated spoken amount after plus is retained for clarification',()=
   const [draft]=rows('I paid 900 for tea plus five hundred snacks split equally between everyone');
   assert.match(draft.needsClarification,/900, five hundred/);assert.throws(()=>submit([draft]));
 });
+test('an excluded person with an explicit allocation cannot be reinserted as a participant',()=>{
+  const review=rows('I paid 900 for dinner. Everyone except Shivam. Piyush owes 450 and Shivam owes the rest.');
+  assert.match(review[0].needsClarification,/inclusion and an exclusion/);assert.throws(()=>submit(review));
+});
+test('contradictory equal and named percentage instructions require a decision',()=>{
+  const review=rows('I paid 900 for dinner, split equally between everyone. Piyush pays 70% and Shivam pays 30%.');
+  assert.match(review[0].needsClarification,/equal/);assert.throws(()=>submit(review));
+});
