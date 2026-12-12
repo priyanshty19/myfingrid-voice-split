@@ -18,7 +18,7 @@ const ownHandle=(groupId,memberId)=>profile?.handle&&memberId&&actors.get(groupI
 import { balanceText } from './conversation.js';
 import { balanceView, paymentView } from './balance-view.js';
 import {commitExpenseBatch,validateBatchDraft} from './expense-batch.js';
-import { WorkspaceFlow, commitWorkspaceExpense } from './workspace-voice.js';
+import { WorkspaceFlow, workspaceIntent, commitWorkspaceExpense } from './workspace-voice.js';
 import { memberName, prompt, previewText, splitLabel, inHindi } from './language.js';
 import { createVoiceSpeech } from './voice-speech.js';
 import { bestHearing, nameVariants } from './best-hearing.js';
@@ -240,7 +240,15 @@ const aiRunner=createAIRunner({client:aiClient,currentFlow:()=>flow,onAction:han
 void aiClient.availability().then(enabled=>{$('aiAvailability').textContent=enabled?'Groq interpretation configured. Words and relevant group/member names are sent for interpretation.':enabled===false?'Groq key not set. Rule-based and manual entry remain available.':'Could not check AI availability. Try speaking again or type your entry.';});
 function offerWorkspaceVoice(text){
   // A private group has its own membership and cannot hand its command to a shared ledger.
-  return !flow?.contextGroup&&!flow?.expense&&sharedGroups.offerVoice(text);
+  if(flow?.contextGroup||flow?.expense)return false;
+  const navigation=workspaceIntent(text);
+  if(['groups','activity','about','mode'].includes(navigation.kind))return false;
+  if(navigation.kind==='open'){
+    const name=navigation.target.toLowerCase();
+    if(sharedGroups.openNamed(name))return true;
+    if(state.groups.some(g=>g.name.toLowerCase()===name))return false;
+  }
+  return sharedGroups.offerVoice(text);
 }
 function receiveWords(text,confidence,ticket,captureNotice=''){
   if(!flow||ticket?.generation!==flow.generation)return;

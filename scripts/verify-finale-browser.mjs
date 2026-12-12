@@ -84,8 +84,24 @@ async function verify(width,height) {
     assert.equal(writes.length,2);assert.equal(ledger.length,2);
     await body.getByRole('button',{name:'Retry',exact:true}).click();
     await body.getByText(/@tester_2 · owes ₹550/).waitFor();
-    assert.equal(uploads,2);assert.deepEqual(errors,[]);
-    console.log(width+'×'+height+' Chrome: delayed directory, two synthetic microphone turns, editable batch, calculations, lost acknowledgement, successful retry with offline refresh, no overflow.');
+    const ledgerMic=body.getByRole('button',{name:'Speak an expense or payment'});
+    for(const transcript of ['Maine dinner ke liye 900 diye, sab mein barabar baanto.',
+      'मैंने खाने के लिए नौ सौ दिए, सब में बराबर बाँट दो।']){
+      await capture(ledgerMic,transcript);
+      await summary.getByText(/1 expense · ₹900/).waitFor();
+      assert.ok(await go.isEnabled());assert.equal(writes.length,2);
+      await body.getByRole('button',{name:'Discard this draft'}).click();
+    }
+    await page.evaluate(()=>{
+      navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('denied by fixture','NotAllowedError');};
+    });
+    await ledgerMic.click();await page.locator('#groupVoiceStatus').filter({hasText:/permission was denied/}).waitFor();
+    await page.locator('#groupVoiceCommand').fill('I paid 900 for dinner, Piyush pays 70% and Shivam pays 50%.');
+    await page.locator('#groupVoiceForm button[type=submit]').click();
+    await go.waitFor();assert.ok(await go.isDisabled());
+    await go.evaluate(node=>node.onclick());
+    assert.equal(writes.length,2);assert.equal(uploads,4);assert.deepEqual(errors,[]);
+    console.log(width+'×'+height+' Chrome: English/Hindi/Hinglish synthetic microphone turns, delayed directory, voice correction, denied mic → typed invalid split, calculations, retry after lost acknowledgement and offline refresh, no overflow.');
   }finally{list.resolve();await context.close();}
 }
 try { for(const [width,height] of [[1440,900],[390,844]])await verify(width,height); }

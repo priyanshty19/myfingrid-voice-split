@@ -242,8 +242,9 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
   // A capture passes its group explicitly; a command from Home has no destination yet.
   function offerVoice(text,originGroupId=null,notice=''){
     if(!ready())return false;
-    if(ledger?.route(text,originGroupId,originGroupId?false:allowUnqualified(text),notice))return true;
     const command=sharedVoiceCommand(text,{...data,selectedGroupId:originGroupId});
+    const exactInvitation=command?.kind==='invite'&&command.handles.length&&/^(?:please )?(?:invite|add|include)\b/iu.test(text.trim());
+    if(!exactInvitation&&ledger?.route(text,originGroupId,originGroupId?false:allowUnqualified(text),notice))return true;
     if(!command && !originGroupId && allowUnqualified(text) && text.trim()){
       return ledger?.route(text,null,true,notice,'info')??false;
     }
@@ -284,6 +285,10 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     changed();error('Latest details loaded. Check this review before choosing Good to go.');
   };
   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){void refresh();ledger?.refresh();}});
-  return {get listed(){return ready()&&owner===getProfile().id&&listed;},sync,refresh,openCreate,cancelVoice(){voiceTurn++;},offerVoice,reviewRecording,openInvite,openDetail,hearingNames:groupId=>data.groups.filter(g=>!groupId||g.id===groupId).flatMap(g=>g.members.map(p=>[p.displayName||'',p.handle])),
+  return {get listed(){return ready()&&owner===getProfile().id&&listed;},sync,refresh,openCreate,openNamed(name){
+      const matches=data.groups.filter(g=>g.name.toLowerCase()===name);
+      if(matches.length!==1)return false;
+      openDetail(matches[0].id);return true;
+    },cancelVoice(){voiceTurn++;},offerVoice,reviewRecording,openInvite,openDetail,hearingNames:groupId=>data.groups.filter(g=>!groupId||g.id===groupId).flatMap(g=>g.members.map(p=>[p.displayName||'',p.handle])),
     dispose(){epoch++;client.cancel();if(timer!==null)stopEvery(timer);draft=null;data={groups:[],invitations:[]};render();}};
 }
