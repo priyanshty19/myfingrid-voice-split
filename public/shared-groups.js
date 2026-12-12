@@ -244,6 +244,9 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     if(!ready())return false;
     if(ledger?.route(text,originGroupId,originGroupId?false:allowUnqualified(text),notice))return true;
     const command=sharedVoiceCommand(text,{...data,selectedGroupId:originGroupId});
+    if(!command && !originGroupId && allowUnqualified(text) && text.trim()){
+      return ledger?.route(text,null,true,notice,'info')??false;
+    }
     if(!command||(originGroupId&&command.kind==='unsupported'))return false;
     void offer(text,originGroupId).catch(err=>error(err.message));return true;
   }

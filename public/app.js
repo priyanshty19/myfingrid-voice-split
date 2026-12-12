@@ -268,7 +268,12 @@ const RECORDING=['starting','listening','speech','ended','restarting'];let voice
 // One tap opens the microphone and the button turns red at once; the status line below still says when to speak.
 const voiceLabel=status=>status==='processing'?'Processing…':status==='ended'?'Tap to review':RECORDING.includes(status)?'Listening… (tap to stop)':'Tap to speak';
 // Known people for the best-of-three pick: khata customers and vendors in Business mode, group members otherwise.
-const hearingNames=()=>groupVoice.groupId?sharedGroups.hearingNames(groupVoice.groupId):appMode==='khata'||khata.isOpen?((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases)):[...state.groups.flatMap(g=>g.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name))),...sharedGroups.hearingNames()];
+function hearingNames(){
+  if(groupVoice.groupId)return sharedGroups.hearingNames(groupVoice.groupId);
+  if(appMode==='khata'||khata.isOpen)return ((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases));
+  if(flow?.contextGroup||flow?.expense)return activeGroup.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name));
+  return sharedGroups.hearingNames();
+}
 const speech=createVoiceSpeech(window,{
   choose:candidates=>bestHearing(candidates,hearingNames()),
   onText(text,confidence,ticket,metadata){const captureNotice=metadata?.notice;if(groupVoice.receive(ticket,text,captureNotice))return;if(pageCapture.receive({text,confidence,ticket,captureNotice}))return;if(khata.isOpen)hearKhata(text,confidence,ticket,captureNotice);else receiveWords(text,confidence,ticket,captureNotice);},
@@ -1315,7 +1320,7 @@ const paymentQr=createPaymentQr({doc:document,getAccount:()=>account,getProfile:
 $('receivePayment').onclick=event=>void paymentQr.open(event);
 const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog,
   startVoice:(id,name,callbacks)=>groupVoice.open(id,name,callbacks),storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
-  allowUnqualified:text=>!flow?.expense&&document.body.dataset.groupOpen!=='true'&&!state.groups.some(group=>text.toLowerCase().includes(group.name.toLowerCase()))});
+  allowUnqualified:()=>!flow?.expense&&!flow?.contextGroup});
 $('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
 function closeAccountWorkspace(){
   groupVoice.close();aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
