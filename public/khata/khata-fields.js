@@ -1,7 +1,7 @@
 import { appears } from '../ai-fields.js';
 import { clean } from '../language.js';
 import { parseDue } from './due-dates.js';
-import { khataAmounts, methodIn, expenseLabel, prepareKhataText } from './khata-parse.js';
+import { nonEntrySpeech, khataAmounts, methodIn, expenseLabel, prepareKhataText } from './khata-parse.js';
 import { METHODS } from './khata-domain.js';
 
 // Business mode's AI pack (plan section 5.3), shared by the server (schema, prompt, checks) and the browser (context).
@@ -50,6 +50,7 @@ function daysAgoOf(dateText) {
 // Checks every proposed entry against the words and returns them in the rule parser's command shape, so both paths
 // share the same resolution and questions. Anything unverified rejects the whole result; the rules then take over.
 export function validateKhataInterpretation(value, transcript) {
+  if (nonEntrySpeech(transcript)) return { kind: 'unknown', entries: [] };
   shape(value, ['entries']);
   if (!Array.isArray(value.entries) || value.entries.length > 5) fail(KHATA_REASONS[0]);
   const whole = clean(prepareKhataText(transcript));

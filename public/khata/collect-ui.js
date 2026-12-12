@@ -11,7 +11,7 @@ import { createMandate, authorizeMandate, pauseMandate, resumeMandate, revokeMan
 const STATUS = {
   open: due => `Waiting for payment · ${money(due)} due`,
   partially_paid: (due, paid) => `Part paid: ${money(paid)} received, ${money(due)} still due`,
-  paid: () => 'Paid in full. Every उधार on this link is settled.',
+  paid: () => 'The requested amount was paid in full.',
   cleared: () => 'Settled another way, so nothing is due on this link.',
   expired: () => 'This link expired. Create a new one.',
 };
@@ -19,16 +19,21 @@ const LIVE = ['open', 'partially_paid'];
 
 export function createCollectScreen({ doc, getStore, openDialog, today, now = () => new Date(), origin, commit, onChange, toast }) {
   const $ = id => doc.getElementById(id);
-  let partyId = null, link = null, lastEvent = null, busy = false, seen = new Map();
+  let partyId = null, requested = null, createError = '', link = null, lastEvent = null, busy = false, seen = new Map();
   const flashing = new Set();
   const indiaDay = instant => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
   const state = () => getStore().state;
 
   function activeLink(s) {
-    return [...s.paymentRequests].reverse().find(r => r.partyId === partyId && LIVE.includes(requestStatus(s, r, today()).status)) ?? null;
+    const amount = requested ?? outstanding(s, partyId, 'receivable');
+    return [...s.paymentRequests].reverse().find(r => {
+      if (r.partyId !== partyId) return false;
+      const { due, status } = requestStatus(s, r, today());
+      return LIVE.includes(status) && due === amount;
+    }) ?? null;
   }
-  function open(id) {
-    partyId = id; lastEvent = null; seen = new Map();
+  function open(id, amount = null) {
+    partyId = id; requested = amount; createError = ''; lastEvent = null; seen = new Map();
     const s = state(), party = s.parties.find(p => p.id === id);
     if (!party) return false;
     link = activeLink(s);
@@ -59,11 +64,14 @@ export function createCollectScreen({ doc, getStore, openDialog, today, now = ()
     if (!partyId) return;
     const s = state(), party = s.parties.find(p => p.id === partyId), open = openAmounts(s), day = today();
     const status = link ? requestStatus(s, link, day) : null;
-    const due = status ? status.due : outstanding(s, partyId, 'receivable');
+    const outstandingAmount = outstanding(s, partyId, 'receivable');
+    const due = status?.due ?? requested ?? outstandingAmount;
     $('collectHeading').textContent = party.displayName;
     $('collectAmount').textContent = money(due);
     $('collectWords').textContent = due ? `· ${amountWords(due)}` : '';
-    $('collectStatus').textContent = status ? STATUS[status.status](status.due, status.paid) : due ? 'No pay link yet. Create one to show a QR and send a reminder.' : `Nothing is due from ${party.displayName}.`;
+    $('collectStatus').textContent = createError || (status ? STATUS[status.status](status.due, status.paid)
+      : due > outstandingAmount ? `The balance is now ${money(outstandingAmount)}. Start a new request for that amount or less.`
+      : due ? `Create a simulated pay link for ${money(due)}. Customer balance: ${money(outstandingAmount)}.` : `Nothing is due from ${party.displayName}.`);
     const ids = link ? link.entryIds : s.entries.filter(e => e.partyId === partyId && e.type === 'credit_sale' && (open.get(e.id) ?? 0) > 0).map(e => e.id);
     $('collectEntries').replaceChildren(...ids.map(id => s.entries.find(e => e.id === id)).filter(Boolean).map(entry => {
       const left = open.get(entry.id) ?? 0, label = left === 0 ? 'Settled' : left < entry.amount ? `Part paid · ${money(left)} open` : 'Unpaid';
@@ -85,11 +93,11 @@ export function createCollectScreen({ doc, getStore, openDialog, today, now = ()
     }));
     const live = Boolean(status && LIVE.includes(status.status));
     $('createLink').hidden = live || due === 0;
-    $('createLink').disabled = busy;
+    $('createLink').disabled = busy || due > outstandingAmount;
     $('collectLink').hidden = !live;
     if (live) {
       const { shortUrl, qrPayload } = createPaymentLink({ request: link, origin });
-      const message = reminder({ merchant: s.merchant, party, due: status.due, link: shortUrl });
+      const message = reminder({ merchant: s.merchant, party, due: status.due, link: shortUrl, partial: status.due < outstandingAmount });
       $('collectRef').textContent = link.referenceId;
       $('collectExpiry').textContent = shortDate(link.expiresOn);
       $('collectUrl').href = shortUrl;
@@ -141,12 +149,14 @@ export function createCollectScreen({ doc, getStore, openDialog, today, now = ()
 
   async function createLink() {
     if (busy || !partyId) return;
-    busy = true; render();
+    const id = partyId, store = getStore();
+    busy = true; createError = ''; render();
     try {
-      const { paymentRequest, save } = createPaymentRequest(state(), partyId, { now: now(), newId: () => crypto.randomUUID() });
+      const { paymentRequest, save } = createPaymentRequest(store.state, id, { now: now(), newId: () => crypto.randomUUID(), amount: requested });
       if (save) await commit(save);
-      link = paymentRequest; onChange();
-    } catch (error) { $('collectStatus').textContent = error.message; }
+      if (partyId === id && getStore() === store) link = paymentRequest;
+      onChange();
+    } catch (error) { if (partyId === id) createError = error.message; }
     finally { busy = false; render(); }
   }
 
@@ -223,7 +233,7 @@ export function createCollectScreen({ doc, getStore, openDialog, today, now = ()
   for (const button of $('autopayActions').querySelectorAll('[data-autopay]')) button.addEventListener('click', () => void autopay(button.dataset.autopay));
   for (const button of $('khataCollectDialog').querySelectorAll('[data-sim]')) button.addEventListener('click', () => void simulate(button.dataset.sim));
   $('closeCollect').addEventListener('click', () => $('khataCollectDialog').close());
-  $('khataCollectDialog').addEventListener('close', () => { partyId = null; link = null; lastEvent = null; });
+  $('khataCollectDialog').addEventListener('close', () => { partyId = null; requested = null; createError = ''; link = null; lastEvent = null; });
 
   return { open, render, renderInbox, get partyId() { return partyId; } };
 }

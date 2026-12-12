@@ -1,14 +1,14 @@
 import { money } from '../domain.js';
 import { matchNames } from '../name-match.js';
 import { modeCommand } from '../mode.js';
-import { parseKhata, isCompleteKhata, khataAmounts, isKhataConfirm, isKhataCancel, methodIn, prepareKhataText } from './khata-parse.js';
+import { parseKhata, isCompleteKhata, khataAmounts, isKhataConfirm, isKhataCancel, methodIn, prepareKhataText, nonEntrySpeech, collectionMoney } from './khata-parse.js';
 import { previewKhata, outstanding, KhataError, METHODS, payeeFor, payoutMode } from './khata-domain.js';
 import { MODE_LABELS, LIVE as LIVE_PAYOUTS } from './payouts.js';
 import { GST_TYPES, gstIn, hsnValid, inclusiveAnswer, rateAnswer, rateProblem, rateText, ratesOn, splitGst } from './gst.js';
 import { addDays, parseDue, resolveDue } from './due-dates.js';
 import { khataContext } from './khata-fields.js';
 import { amountWords, LARGE_AMOUNT, ENTRY_LABELS, METHOD_LABELS, shortDate } from './khata-words.js';
-import { khataSummary, summarySentence, periodRange } from './summary.js';
+import { khataSummary, summarySentence } from './summary.js';
 
 // Business voice entries (plan section 5): the same contract as the Personal flow. Words become one proposed entry;
 // questions fill what is missing; only a complete preview confirmed by a button or an exact phrase is saved.
@@ -68,7 +68,8 @@ export class KhataFlow {
   // The AI is asked only for a fresh entry the rules could not read completely; never for answers to a question.
   canInterpret(text) {
     if (this.phase !== 'entry' || this.control(text)) return false;
-    return !isCompleteKhata(parseKhata(text));
+    const command = parseKhata(text);
+    return command?.intent !== 'non_entry' && !isCompleteKhata(command);
   }
   interpretationContext() { return khataContext(); }
   control(text) { return isKhataCancel(text) || isKhataConfirm(text) || Boolean(modeCommand(text)) || APPROVE.test(text) || Boolean(batchSettle(text, this.state.parties)); }
@@ -84,7 +85,7 @@ export class KhataFlow {
     if (!ticket || ticket.generation !== this.generation || ['saving', 'saved', 'cancelled'].includes(this.phase)) return {};
     this.invalidate();
     const [first, ...more] = result?.entries ?? [];
-    if (!first) return this.submit(text, ticket, uncertain);
+    if (!first || nonEntrySpeech(text)) return this.submit(text, ticket, uncertain);
     this.pending = null;
     const action = this.start({ ...first }, text, uncertain);
     if (more.length) this.note = `I heard ${more.length + 1} entries; this is the first. Say the next one after saving.`;
@@ -106,6 +107,23 @@ export class KhataFlow {
       if (this.phase === 'preview' && ticket.phase === 'preview' && ticket.revision === this.revision && !this.pending && !this.unverified && !unclear) return this.confirm();
       this.message = this.unverified || unclear ? 'Check the words, then tap “Words are correct · Good to go”.' : 'Nothing to save yet. Finish the entry first.';
       return {};
+    }
+    if (nonEntrySpeech(text)) {
+      // Exact negative answers to these questions change an option on an existing draft.
+      // An entire negated transaction must never be used as an affirmative answer.
+      const field = this.question?.field, words = prepareKhataText(text).toLowerCase();
+      if (field === 'repeat' && /^(?:no|nahi)$/u.test(words)) return this.apply('repeat:no');
+      if (field === 'due' && /^(?:no|no due date|koi nahi|nahi)$/u.test(words)) return this.apply('due:none');
+      if (field?.startsWith('gst-') && /^(?:without gst|no gst|bina gst|gst nahin?)$/u.test(words)) return this.apply('gst:none');
+      const safe = parseKhata(text);
+      if (safe.intent === 'non_entry') {
+        const message = { negative: 'This describes a payment that did not happen.', question: 'Check the party ledger to see whether a payment was recorded.', conditional: 'This describes a possible payment.' }[safe.reason];
+        this.reset(message);
+        this.detail = 'Nothing was recorded. To record a payment, state who paid and the amount.';
+        this.invalidate();
+        return { refused: 'non-entry' };
+      }
+      return this.start(safe, text, unclear);
     }
     const mode = modeCommand(text);
     if (mode) {
@@ -149,6 +167,10 @@ export class KhataFlow {
   // A proposed command (rules or AI) becomes the draft; questions fill the gaps.
   start(command, text, unclear) {
     this.requestId = this.newId(); this.note = ''; this.detail = ''; this.largeOk = false;
+    if (['collect_request', 'reminder_request'].includes(command.intent)) {
+      const moneyFields = collectionMoney(text);
+      command = { ...command, ...moneyFields, uncertain: [...(command.uncertain ?? []).filter(f => f !== 'amount'), ...moneyFields.uncertain] };
+    }
     this.d = { ...command, words: text, uncertain: [...(command.uncertain ?? [])], partyId: null, newParty: null, settle: null, dueOn: undefined, repeatOk: false, gaveAs: null, gst: gstIn(prepareKhataText(text)) };
     if (this.d.amounts?.length > 1 && this.d.amount === null) this.d.uncertain = this.d.uncertain.filter(f => f !== 'amount');
     this.unverified = unclear;
@@ -167,10 +189,18 @@ export class KhataFlow {
     // “Sharma ka QR banao”, “Ramesh ko reminder bhejo”: open the collect screen for that customer. Nothing is sent.
     if (d.intent === 'collect_request' || d.intent === 'reminder_request') {
       if (!d.partyId) { const asked = this.resolveParty(); if (asked) return asked; }
+      if (d.amount === null && (d.uncertain.includes('amount') || d.amounts.length > 1)) {
+        return this.ask('amount', 'How much should this payment link request? Say one amount in rupees.');
+      }
       const party = this.party(), remind = d.intent === 'reminder_request';
       if (!['customer', 'both'].includes(party.kind)) { this.reset(`Payment links and reminders are for customers; ${party.displayName} is a ${party.kind}.`); return {}; }
+      const due = outstanding(this.state, party.id, 'receivable');
+      if (d.amount !== null && due === 0) { this.reset(`Nothing is due from ${party.displayName}.`); return {}; }
+      if (d.amount !== null && d.amount > due) {
+        return this.ask('amount', `${party.displayName} owes ${money(due)}. Choose an amount up to that balance or cancel.`);
+      }
       this.reset(remind ? `Reminder for ${party.displayName}: tap WhatsApp or SMS, then send it yourself.` : `Pay link for ${party.displayName}.`);
-      return { collect: party.id, remind };
+      return { collect: party.id, remind, ...(d.amount === null ? {} : { amount: d.amount }) };
     }
     if (d.intent === 'reversal') return this.reversal();
     if (!d.intent || d.uncertain.includes('intent')) {
@@ -364,6 +394,10 @@ export class KhataFlow {
     const offered = this.choices.find(c => c.label.toLowerCase() === words.trim().toLowerCase());
     if (offered) return this.apply(offered.value.slice(4));
     if (field === 'intent') { const intent = intentAnswer(text); return intent ? this.apply(`intent:${intent}`) : this.again(); }
+    if (field === 'amount' && ['collect_request', 'reminder_request'].includes(d.intent)) {
+      const { amount } = collectionMoney(words);
+      return amount === null ? this.again('Say one positive rupee amount, such as “750 rupees”.') : this.apply(`amount:${amount}`);
+    }
     if (field === 'amount' || (field === 'settle' && d.amount === null)) {
       const found = khataAmounts(words);
       if (found.length !== 1) return this.again('Say one amount, like “4,500”.');
@@ -488,8 +522,7 @@ export class KhataFlow {
   }
 
   summary(period) {
-    const day = this.today, { from } = periodRange(period, day);
-    const sentence = summarySentence(khataSummary(this.state, day, { from, period }), this.language === 'en' ? 'en' : 'hi');
+    const sentence = summarySentence(khataSummary(this.state, this.today, { period }), this.language === 'en' ? 'en' : 'hi');
     this.reset(sentence); this.detail = 'Nothing was saved.';
     return { summary: period };
   }
