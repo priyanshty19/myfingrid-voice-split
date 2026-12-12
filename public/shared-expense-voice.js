@@ -1,4 +1,6 @@
-import {begin} from './conversation.js';
+import {sharedExpenseFields} from './conversation.js';
+import {expenseClauses,normalizeExpenseClause} from './shared-expense-clauses.js';
+import {isReservedMemberName} from './language.js';
 import {today} from './domain.js';
 import {toDevanagari} from './hinglish.js';
 import {spokenHandles} from './shared-group-voice.js';
@@ -26,47 +28,59 @@ export function addressedGroups(text, groups) {
   return matches.filter(group => group.name.length === longest);
 }
 // Draft selections use profile IDs. Acceptance creates a new membership ID but keeps the person's profile ID.
-export function sharedExpenseRows(text,group,actor) {
+export function sharedExpenseRows(text,group,actor,mappings={}) {
   const people=reviewPeople(group);
-  const aliases=new Map();
+  const aliases=new Map(), handles=new Map(), accounts=new Map();
   let words=spokenHandles(stripGroupIntro(text,group.name));
   let prefix='Accountperson';
   while(words.toLowerCase().includes(prefix.toLowerCase()))prefix+='x';
-  const token=i=>prefix+String.fromCharCode(97+i);
+  const tokens=people.map((person,i)=>prefix+String.fromCharCode(97+i%26).repeat(1+Math.floor(i/26)));
   const members=people.map((p,i)=>{
-    for(const alias of [p.displayName,p.handle,'@'+p.handle,toDevanagari(p.displayName||p.handle)]) {
-      if(!alias)continue;
-      const key=alias.toLowerCase();
+    const token=tokens[i];
+    accounts.set(token.toLowerCase(),p);
+    handles.set('@'+p.handle.toLowerCase(),token);
+    for(const literal of [p.displayName,p.handle,toDevanagari(p.displayName||p.handle)]){
+      if(!literal||isReservedMemberName(literal))continue;
+      const key=literal.toLowerCase();
       if(!aliases.has(key))aliases.set(key,new Set());
-      aliases.get(key).add(i);
+      aliases.get(key).add(token);
     }
-    return {id:p.profileId,name:token(i)};
+    return {id:p.profileId,name:token};
   });
-  if(people.length) {
-    const names=[...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|');
-    words=words.replace(new RegExp('(?<![@\\p{L}\\p{M}\\d_])(?:'+names+')(?![\\p{L}\\p{M}\\d_])','giu'),name=>{
-      const matches=aliases.get(name.toLowerCase());
-      return matches.size===1?token([...matches][0]):name;
-    });
+  // A deliberate mapping belongs to this review; a verified @handle always identifies its account.
+  for(const [name,profileId] of Object.entries(mappings||{})){
+    const index=group.members.findIndex(p=>p.profileId===profileId);
+    if(index>=0&&name.trim()&&!name.startsWith('@')&&!isReservedMemberName(name))aliases.set(name.trim().toLowerCase(),new Set([tokens[index]]));
   }
-  const payer='(?:[\\p{L}\\p{M}@_0-9]+(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+(?:paid|spent|ne\\b|ने(?=\\s))|maine\\b|मैंने)';
-  const boundary=new RegExp('(?:[.!?।;]\\s*|,?\\s+(?:and(?: then)?|then|aur|और|फिर)\\s+)(?='+payer+')','giu');
-  // Speech recognition can omit both the pause and the conjunction between two bills.
-  const nextPayer=new RegExp('\\s+(?=(?:'+prefix+'[a-t]|I)\\s+(?:paid|spent|ne\\b|ने(?=\\s)))','giu');
-  const chunks=words.split(boundary).flatMap(clause=>clause.split(nextPayer)).map(s=>s.trim()).filter(Boolean);
-  return (chunks.length?chunks:['']).map(chunk=>{
-    // A stated head count must agree with the reviewed roster before "all" can select it.
-    const count=chunk.match(/\ball\s+(two|three|four|five|\d+)\s+of\s+us\b/iu);
-    const head=count&&({two:2,three:3,four:4,five:5}[count[1].toLowerCase()]||Number(count[1]));
-    const mismatch=count&&head!==members.length;
-    const normalized=mismatch?chunk:chunk.replace(/\bsplit\s+(?:it\s+|that\s+)?(?:equally\s+)?(?:across|among|between)\s+all\s+(?:(?:two|three|four|five|\d+)\s+)?of\s+us\b/giu,'split equally between everyone');
-    const session=begin(normalized,group.id,[{...group,members}],'review',null,actor);
-    const d=session.draft;
-    const labels=value=>String(value||'').replace(new RegExp(prefix+'([a-t])','giu'),(_,letter)=>'@'+people[letter.toLowerCase().charCodeAt(0)-97]?.handle);
-    return {description:labels(d.description), amountText:d.amount==null?'':String(d.amount/100),date:d.needsDate?'':d.date||today(),
-      payer:d.paidById||'',participants:mismatch?[]:d.participants||[],split:d.split||null,
-      mustReview:Boolean(!session.ready && (session.field==='repair' || session.field==='method' && !/\bsplit (?:that |it )?between\b/iu.test(chunk))),
-      issue:mismatch?'Choose participants. The spoken head count differs from the group.':
-        session.ready||session.field==='method'&&/\bsplit (?:that |it )?between\b/iu.test(chunk)?'':labels(session.detail||session.prompt)};
+  const names=[...handles.keys(),...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|');
+  if(names)words=words.replace(new RegExp('(?<![@\\p{L}\\p{M}\\d_])(?:'+names+')(?![\\p{L}\\p{M}\\d_])','giu'),name=>{
+    const key=name.toLowerCase(),matches=aliases.get(key);
+    return handles.get(key)||(matches?.size===1?[...matches][0]:name);
   });
+  const labels=value=>String(value||'').replace(new RegExp(prefix+'[a-z]+','giu'),s=>'@'+accounts.get(s.toLowerCase())?.handle);
+  const rows=expenseClauses(words,prefix).map(chunk=>{
+    const normalized=normalizeExpenseClause(chunk);
+    const count=normalized.text.match(/\ball\s+(two|three|four|five|\d+)\s+of\s+us\b/iu);
+    const head=count&&({two:2,three:3,four:4,five:5}[count[1].toLowerCase()]||Number(count[1]));
+    const mismatch=Boolean(count&&head!==members.length);
+    const phrase=normalized.text.replace(/\bsplit\s+(?:it\s+|that\s+)?(?:equally\s+)?(?:across|among|between)\s+all\s+(?:(?:two|three|four|five|\d+)\s+)?of\s+us\b/giu,'split equally between everyone');
+    const session=sharedExpenseFields(phrase,{...group,members},actor);
+    const d=session.draft;
+    const simpleBetween=/\bsplit (?:that |it )?between\b/iu.test(phrase);
+    const unresolvedNames=(session.unresolvedNames||[]).map(labels);
+    const splitUnresolved=!d.split&&['split','repair','unequal'].includes(session.field);
+    const clarification=labels(normalized.issue||d.clarification||'');
+    const issue=clarification||(mismatch?'Choose participants. The spoken head count differs from the group.':
+      unresolvedNames.length?'Which group member did you mean by '+unresolvedNames.join(', ')+'?':
+      session.ready||session.field==='method'&&simpleBetween?'':labels(session.detail||session.prompt));
+    return {description:labels(d.description).replace(/[,\s]+(?:everyone|everybody|all members)$/iu,'').replace(/[,\s]+$/u,''),amountText:d.amount==null?'':String(d.amount/100),
+      date:normalized.date||(d.needsDate?'':d.date||today()),payer:d.paidById||'',participants:mismatch?[]:d.participants||[],
+      split:d.split||null,unresolvedNames,needsClarification:clarification,
+      mustReview:Boolean(splitUnresolved||!d.split&&!d.method&&d.participants?.length&&!simpleBetween),issue};
+  });
+  if(rows.length>1&&new Set(rows.map(r=>r.payer)).size>1&&(rows.some(r=>!r.description)||/\b(?:one|same|single)\s+(?:bill|expense)\b|एक ही बिल/iu.test(words))){
+    const issue='Are these separate expenses or contributions to one bill? Specify each expense and its purpose. A single expense supports one payer.';
+    for(const row of rows){row.needsClarification=issue;row.issue=issue;}
+  }
+  return rows;
 }

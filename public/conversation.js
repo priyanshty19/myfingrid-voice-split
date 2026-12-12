@@ -1,4 +1,4 @@
-import { amountIn, parseMoney, withoutCurrencyAmounts, numberToken } from './numbers.js';
+import { amountIn, parseMoney, withoutCurrencyAmounts, sharedTotal, numberToken } from './numbers.js';
 import { today, validateDraft, money, balances } from './domain.js';
 import { computeSplit, SplitError } from './split-engine.js';
 import { balanceView } from './balance-view.js';
@@ -65,7 +65,7 @@ const NAMES=`${NAME}(?:\\s*,\\s*(?:and\\s+|aur\\s+)?${NAME}|\\s+(?:and|aur|&|औ
 const RUN=`${numberToken}(?:[ -]+(?!and\\b)${numberToken}|[ -]+and[ -]+${numberToken})*`;
 const MONEY=`(?:₹\\s*|\\brs\\.?\\s*|\\binr\\s*|\\brupees?\\s+)?(${RUN})(?:\\s*(?:rupees?|rupaye|bucks)\\b|\\s*\\/-)?`;
 const PCT='(\\d{1,3}(?:\\.\\d{1,2})?)\\s*(?:%|percent\\b|per\\s*cent\\b|pratishat\\b|प्रतिशत)';
-const OWE='(?:owes?|will\\s+(?:owe|pay|give)|ha(?:s|ve)\\s+to\\s+(?:pay|give)|should\\s+(?:pay|give)|needs?\\s+to\\s+pay|must\\s+pay|share(?:\\s+is)?)';
+const OWE='(?:owes?|pays?|will\\s+(?:owe|pay|give)|ha(?:s|ve)\\s+to\\s+(?:pay|give)|should\\s+(?:pay|give)|needs?\\s+to\\s+pay|must\\s+pay|share(?:\\s+is)?)';
 const PAYS='(?:owes?|pays?|will\\s+pay|ha(?:s|ve)\\s+to\\s+pay|should\\s+pay|covers?|takes?|gets?|picks\\s+up)';
 const REST='(?:the\\s+)?(?:rest|remaining(?:\\s+amount)?|remainder|baaki|baki|bacha\\s+hua)';
 const WILL_PAY='(?:dega|degi|denge|dengi|dena\\s+hai|dene\\s+hain?|deni\\s+hai)';
@@ -198,7 +198,7 @@ function naamPayer(text,group,actorId){
   // No name before it (“… add karna hai naam se …”): only the phrase is blanked, and the payer is asked as usual.
   return NAAM_FILLER.test(last)?{payer:null,span:[m.index+m[1].length,end]}:{payer:last,span:[from(last),end]};
 }
-function parseFields(text,draft,group) {
+function parseFields(text,draft,group,strict=false) {
   const next={...draft};
   // “main yani ki Sahu ne kiya”: the speaker's own name stands for “main”, so Sahu is the payer.
   const self=selfNamed(text);if(self)text=text.slice(0,self.start)+self.name+text.slice(self.end);
@@ -206,13 +206,27 @@ function parseFields(text,draft,group) {
   const naam=naamPayer(text,group,draft.actorId);if(naam)text=blank(text,[[...naam.span,' ']]);
   const found=splitIn(text,group,draft.actorId),named=found.clauses.length>0||found.ratio!==null;
   text=found.spans.length?blank(text,found.spans):text;
-  if(!named&&unsupportedSplit(text))throw Object.assign(new Error(METHOD_HELP),{field:'method'});
+  if(unsupportedSplit(text)&&(!named||strict)){
+    if(!strict)throw Object.assign(new Error(METHOD_HELP),{field:'method'});
+    next.clarification='How should this split work? '+METHOD_HELP;
+  }
+  if(strict){
+    const names=found.clauses.map(c=>clean(c.name));
+    if(new Set(names).size!==names.length||found.ratio&&found.clauses.length){
+      next.clarification='I heard competing allocations. Specify one share per person using one split method.';
+    }
+    if(found.excluded.length&&/\b(?:including|include)\b/iu.test(text)){
+      next.clarification='Which people should share this bill? I heard both an inclusion and an exclusion.';
+    }
+  }
   if(/\b(?:except|excluding|exclude|without|not including|not everyone|everyone but|chhodkar|chhod ke)\b|छोड़कर|छोड़कर|के अलावा/iu.test(text))throw Object.assign(new Error('Choose the exact participants in the manual form.'),{field:'participants'});
   const dates=[...digits(text).matchAll(/\b20\d\d-\d\d-\d\d\b/g)];
   if(dates.length===1){next.date=dates[0][0];next.needsDate=false;}
   else if(dates.length>1)next.needsDate=true;
   else if(/\b(?:yesterday|tomorrow|last week|kal|parso|parson|pichle|agle|somvaar|somwar|mangalwar|budhwar|guruwar|shukrawar|shanivar|ravivar|last night|last month|next week|dated|date is|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|christmas|diwali|eid|holi|my birthday|the \d|\d))\b|कल|परसों|पिछले|अगले|तारीख|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार/iu.test(text))next.needsDate=true;
-  const amount=amountIn(text);
+  const total=strict?sharedTotal(text):{amount:amountIn(text)};
+  const amount=total.amount;
+  if(total.issue)next.clarification=total.issue;
   if(amount!==null)next.amount=amount;
   const description=descriptionIn(text);if(description)next.description=description;
   else if(!next.description&&amount!==null&&/\btransaction\s+(?:done|paid)\s+by\b/iu.test(text))next.description='Shared expense';
@@ -348,7 +362,7 @@ function buildSplit(draft,group,language){
   catch(error){
     if(!(error instanceof SplitError))return {question:question(draft,'repair',language,[],error.message)};
     // Plan rule: when named amounts fall short and the payer is not named, the payer keeps the rest (shown as assumed).
-    if(error.code!=='under'||!draft.paidById||participants.includes(draft.paidById))return {question:splitQuestion(draft,error,{participants,values,method,group,language})};
+    if(draft.sharedReview||error.code!=='under'||!draft.paidById||participants.includes(draft.paidById))return {question:splitQuestion({...draft,participants,method,split},error,{participants,values,method,group,language})};
     participants.push(draft.paidById);assumed.push(draft.paidById);split={...split,entries:[...entries,{memberId:draft.paidById,rest:true}]};
   }
   return {draft:{...plain,participants,method,split,_assumed:assumed}};
@@ -399,6 +413,31 @@ export function advance(draft,groups,language='en') {
   if(draft.needsDate)return question(draft,'date',language);
   try{validateDraft(draft,groups);}catch(error){return question(draft,'repair',language,[],error.message);}
   return {draft,field:null,ready:true,choices:[],prompt:prompt('preview',language),detail:''};
+}
+// The conversational flow asks for one field at a time. An editable shared review also needs
+// the known payer and split even when an earlier question (for example, purpose) is unanswered.
+export function sharedExpenseFields(text,group,actorId){
+  const initial={groupId:group.id,actorId,date:today(),sharedReview:true};
+  let draft;
+  try{draft=parseFields(text,initial,group,true);}
+  catch(error){return question(initial,error.field||'amount','en',[],error.message);}
+  const resolve=name=>matchMember(name,group,actorId);
+  const missing=[draft._payer,...(draft._names||[])].filter(name=>name&&!everyone(name)&&resolve(name).length!==1);
+  if(draft._payer)draft.paidById=resolve(draft._payer).length===1?resolve(draft._payer)[0].id:null;
+  if(!missing.some(name=>draft._names?.includes(name))&&draft._names?.length){
+    if(draft._split){
+      const resolved=resolveSplitPeople(draft,group,'en');
+      if(resolved.question)return {...resolved.question,unresolvedNames:missing};
+      draft=resolved.draft;
+      const built=buildSplit(draft,group,'en');
+      if(built.question)return {...built.question,unresolvedNames:missing};
+      draft=built.draft;
+    }else{
+      const ids=draft._names.flatMap(name=>everyone(name)?group.members.map(p=>p.id):resolve(name).map(p=>p.id));
+      if(new Set(ids).size===ids.length)draft.participants=ids;
+    }
+  }
+  return {...advance(draft,[group]),unresolvedNames:[...new Set(missing)]};
 }
 export function begin(text,groupId,groups,requestId,expense=null,actorId=null,language='en') {
   const draft=expense?{...expense,participants:[...expense.participants],editId:expense.id,baseVersion:expense.version,requestId,actorId:actorId||undefined,method:expense.split?.method||'equal'}:{groupId,requestId,actorId:actorId||undefined,amount:null,description:'',paidById:null,participants:null,date:today(),method:null};

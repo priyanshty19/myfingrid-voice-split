@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sharedExpenseRows} from '../public/shared-expense-voice.js';
+import {expenseSubmission} from '../public/shared-expense-review.js';
+import {sharedRequest} from '../public/shared-group-rules.js';
+import {balances, today, validateDraft} from '../public/domain.js';
+
+const group={id:crypto.randomUUID(),name:'Housemates',members:['Priyansh','Piyush','Shivam'].map((name,index)=>({
+  id:crypto.randomUUID(),profileId:crypto.randomUUID(),displayName:name,handle:['north_21','west_35','east_42'][index]
+})),invites:[]};
+const [speaker,second,third]=group.members;
+const rows=(words,roster=group,mapping={})=>sharedExpenseRows(words,roster,speaker.profileId,mapping);
+function submit(review,roster=group){
+  const request=expenseSubmission({rows:review,version:1,requestId:crypto.randomUUID()},roster);
+  return sharedRequest(request).items;
+}
+
+for(const [phrase,amount,purpose] of [
+  ['I paid 900 for dinner, split equally between everyone.',900,'dinner'],
+  ['For dinner I paid 900, split equally between everyone.',900,'dinner'],
+  ['For the ferry, I spent 850, split equally among everyone.',850,'ferry'],
+  ['Yesterday I paid 900 for dinner, split equally between everyone.',900,'dinner'],
+  ['I paid 900 for dinner. Actually 950. Split equally between everyone.',950,'dinner'],
+  ['I paid 900 for dinner, sorry 950, split equally between everyone.',950,'dinner'],
+  ['I paid ₹900 for chai plus 100 tip. Split equally between everyone.',1000,'chai'],
+  ['I paid 900 for lunch with 10% tax. Split equally between everyone.',990,'lunch'],
+  ['Maine dinner ke liye 900 diye, sab mein barabar baanto.',900,'dinner'],
+  ['Maine dinner ke liye 900 rupaye diye, sab mein barabar baanto.',900,'dinner'],
+  ['Maine khane pe 900 kharch kiye, sab mein baant do.',900,'khane'],
+  ['Kal maine 1200 ka petrol bharwaya, sab mein baant do.',1200,'petrol'],
+  ['मैंने खाने के लिए नौ सौ दिए, सब में बराबर बाँट दो।',900,'खाने'],
+  ['मैंने चाय के लिए ७५ दिए, सब में बाँटो।',75,'चाय'],
+  ['I paid 2,500 for train tickets split equally between everyone.',2500,'train tickets'],
+  ['I paid ४५० for खाना split equally between everyone.',450,'खाना'],
+  ...[['dedh hazaar',1500],['dhai hazaar',2500],['saadhe teen sau',350],['paanch sau',500],['ek hazaar do sau',1200],['twenty five hundred',2500],['one and a half thousand',1500]]
+    .map(([spoken,value])=>['I paid '+spoken+' for groceries, split equally between everyone.',value,'groceries'])
+]){
+  test(phrase,()=>{
+    const [bill]=submit(rows(phrase));
+    assert.equal(bill.amount,amount*100);
+    assert.equal(bill.paidById,speaker.id);
+    assert.equal(bill.description,purpose);
+    assert.deepEqual(bill.participants,group.members.map(p=>p.id));
+    if(/^Yesterday|^Kal /.test(phrase))assert.equal(bill.date,today(new Date(Date.now()-86400000)));
+  });
+}
+
+for(const [phrase,expected] of [
+  ['I paid 900 for dinner, Piyush pays 70% and Shivam pays 30%.',[63000,27000]],
+  ['Split 850 for Uber, I paid, Piyush owes 500 and Shivam owes the rest.',[50000,35000]],
+  ['I paid 850 for Uber, Piyush owes 500 and Shivam owes the rest.',[50000,35000]],
+  ['I paid 850 for rickshaw, Piyush pays 500 and Shivam pays 350.',[50000,35000]],
+  ['I paid 900 for dinner, split in ratio 2:1 between Piyush and Shivam.',[60000,30000]],
+  ['I paid 900 for dessert, Piyush takes 1 share and Shivam takes 2 shares.',[30000,60000]],
+  ['I paid 900 for dinner, everyone except Shivam.',[45000,45000]],
+  ['I paid 900 for dinner, split equally between everyone, but Shivam did not eat.',[45000,45000]],
+  ['Maine dinner ke liye 900 diye. Shivam ko chhod ke sab mein equally split kar do.',[45000,45000]],
+  ['I paid 850 for fuel. Split equally between @west_35 and @east_42.',[42500,42500]],
+]){
+  test(phrase,()=>{
+    const [item]=submit(rows(phrase));
+    assert.deepEqual(validateDraft({...item,groupId:group.id},[group]).map(s=>s.amount),expected);
+    assert.equal(item.paidById,speaker.id);
+  });
+}
+
+for(const phrase of [
+  'I paid 900 for dinner and 500 for snacks, split equally between everyone.',
+  'I spent nine hundred for dinner and five hundred for snacks, split equally among everyone.',
+  'I paid ₹900 for dinner, ₹500 for snacks, split equally between everyone.',
+  'I paid 900 for dinner 500 for snacks split equally between everyone.',
+  'I paid 900 for dinner and I paid 500 for snacks, split equally between everyone.',
+  'I spent 900 for dinner plus 500 for snacks, split equally between everyone.'
+]){
+  test(phrase,()=>{
+    const items=submit(rows(phrase));
+    assert.deepEqual(items.map(i=>i.description),['dinner','snacks']);
+    assert.deepEqual(items.map(i=>i.amount),[90000,50000]);
+    for(const item of items)assert.deepEqual(item.participants,group.members.map(p=>p.id));
+  });
+}
+
+for(const [phrase,issue] of [
+  ['I paid 900 for dinner, Piyush pays 70% and Shivam pays 50%.',/120%/],
+  ['I paid 900 for dinner, Piyush will pay 500 and Shivam will pay 700.',/1,200/],
+  ['I paid 900 for the cab, Piyush pays 60% and Shivam pays 30%.',/90%/],
+  ['I paid 900 for lunch. Piyush pays 900 and Shivam owes the rest.',/rest/i],
+  ['I paid 900 for lunch, split in ratio 2:1:3 between Piyush and Shivam.',/ratio/i],
+  ['I paid 900 for lunch. Piyush pays 70%, Piyush pays 50% and Shivam pays 50%.',/competing/i],
+  ['I paid 900 for dinner and 500, split equally between everyone.',/900, 500/],
+  ['I paid 900 for dinner and five hundred, split equally between everyone.',/five hundred/],
+  ['I paid 900 for dinner between everyone except Shivam and including Shivam.',/exclusion/i],
+  ['Maine 1500 diye, usme se 500 sirf Piyush ke hain.',/1,000/],
+  ['Piyush ne 500 diye aur maine 900 diye.',/contributions/],
+  ['I paid 900 and Piyush paid 500 for the same bill, split equally between everyone.',/contributions/],
+  ['I paid 2 people for tickets. Split equally between everyone.',/count or allocation/],
+  ['I paid 70% for dinner split equally between everyone.',/count or allocation/],
+  ['I paid 900 for dinner, split among all four of us.',/head count/],
+  ['I paid 900 for tea. Actually 950. Actually 990. Split equally between everyone.',/950, 990/],
+  ['Ravi paid 900 for tea split equally between everyone.',/Ravi/],
+  ['I paid 900 for tea split equally between Piyush and Unknown.',/Unknown/],
+]){
+  test(phrase,()=>{
+    const review=rows(phrase);assert.match(review[0].issue,issue);
+    const batch=[...rows('I paid 40 for tea, split equally between everyone.'),...review];
+    let writes=0;
+    const save=()=>{submit(batch);writes++;};
+    assert.throws(save);review[0].description='Revised purpose';assert.throws(save);assert.equal(writes,0);
+  });
+}
+
+test('spoken names and exact handles identify the same three accounts with their own participant subsets',()=>{
+  const text='Priyansh paid 900 for dinner, split it across all three of us. Piyush paid 500 for repairs, split that between Piyush and Shivam.';
+  const items=submit(rows(text));
+  assert.deepEqual(items.map(i=>i.paidById),[speaker.id,second.id]);
+  assert.deepEqual(items.map(i=>i.participants),[group.members.map(m=>m.id),[second.id,third.id]]);
+  const expenses=items.map(item=>({...item,groupId:group.id,shares:validateDraft({...item,groupId:group.id},[group])}));
+  assert.deepEqual(expenses.map(e=>e.shares.map(s=>s.amount)),[[30000,30000,30000],[25000,25000]]);
+  assert.deepEqual(balances({groups:[group],expenses},group.id).map(p=>p.net),[60000,-5000,-55000]);
+  assert.deepEqual(submit(rows(text.replaceAll('Priyansh','@north_21').replaceAll('Piyush','@west_35').replaceAll('Shivam','@east_42'))),items);
+});
+test('partial Hindi expenses preserve all stated fields including unresolved spelling',()=>{
+  const words='पियूष ने पाँच सौ रुपये दिए, सिर्फ पियूष और शिवम में बाँटो।';
+  const [unmapped]=rows(words);
+  assert.deepEqual(unmapped.unresolvedNames,['पियूष']);
+  const [row]=rows(words,group,{'पियूष':second.profileId});assert.equal(row.payer,second.profileId);
+  assert.equal(row.amountText,'500');assert.deepEqual(row.participants,[second.profileId,third.profileId]);
+  assert.throws(()=>submit([row]));row.description='चाय';assert.equal(submit([row])[0].description,'चाय');
+});
+test('duplicate display names need an explicit joined-account choice and cannot override verified handles',()=>{
+  const g={...group,members:[speaker,{...second,displayName:'Asha'},{...third,displayName:'Asha'}]};
+  const command='Asha paid ₹750 for tickets split equally between everyone.';
+  assert.throws(()=>submit(rows(command,g),g),/Asha/);
+  assert.equal(submit(rows(command,g,{Asha:third.profileId}),g)[0].paidById,third.id);
+  assert.equal(submit(rows(command.replace('Asha','@west_35'),g,{'@west_35':third.profileId}),g)[0].paidById,second.id);
+});
+test('a missing total does not erase stated individual shares when a user fills that field later',()=>{
+  const [row]=rows('I paid for dinner. Piyush pays 70% and Shivam pays 50%.');
+  assert.equal(row.split.method,'percent');
+  assert.deepEqual(row.split.entries.map(e=>e.basisPoints),[7000,5000]);
+  row.amountText='900';assert.throws(()=>submit([row]),/100%/);
+  row.split.entries[1].basisPoints=3000;
+  assert.equal(submit([row])[0].amount,90000);
+});
+test('alternative totals keep the known purpose and payer for correction',()=>{
+  const [row]=rows('I paid 900 or 950 for tickets split equally between everyone.');
+  assert.match(row.needsClarification,/900, 950/);assert.equal(row.payer,speaker.profileId);assert.equal(row.description,'tickets');
+  assert.throws(()=>submit([row]));
+});
