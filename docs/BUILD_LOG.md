@@ -1244,3 +1244,14 @@ The desktop also showed two joined members after a fresh page load. The settleme
 PRs [44](https://github.com/priyanshty19/myfingrid-voice-split/pull/44) and [45](https://github.com/priyanshty19/myfingrid-voice-split/pull/45) were merged in order after their database and Docker checks passed. Both approved migrations were applied in Mumbai. Vercel marked main commit `168011bf63da49175fc2287f4a6efbde0d0cf032` Ready. In the two-account practice group, a typed two-expense command opened the editable review. Changing a repair participant recalculated both shares. Confirmation saved both entries, the ₹50 debt persisted on reload, and reporting it left the debt pending. [Rehearsal evidence](SHARED_GROUPS_VERIFICATION.md#finale-release-evidence--12-december-2026).
 
 The iPhone tester could not find expense entry inside the group details. Added a visible **Add expense** button on each joined group card and in group details. It opens the editable form immediately and offers **Speak an expense** inside the selected group. On small screens the two card actions share a row below the group name. An existing interrupted review opens with its original save request.
+
+
+## 12 December 2026 — live expense and receipt rehearsal
+
+Two separately signed-in accounts used a fresh practice group. A typed command selected its named group, assigned a ₹100 tea expense to the speaker and split it into two ₹50 shares. The group-name introduction also produced an empty review row. We removed the row in the review before saving, then fixed the parser and added a regression for English, Hindi and Hinglish introductions, including group names with punctuation.
+
+The debtor reported ₹50. Both accounts still showed the original balances and a pending report. The recipient chose **Confirm received**, and the debtor reloaded. Both accounts showed settled balances and one confirmed report. This was a fictional practice entry. The live group card also opened the manual form and its voice option at a 390 × 844 viewport. Physical microphone accuracy and the first-time voice/manual timing remain open.
+
+All 532 Node tests, syntax checks, the static build and PostgreSQL 17 permission, rollback and concurrent retry checks passed locally.
+
+After the third member accepted, the live three-account test used ₹900 for dinner shared by everyone and ₹500 for repairs shared by two. We added a third person to repairs in the review, checked the recalculated shares, then restored the two ₹250 shares. A double tap on **Good to go** saved one copy of each expense. Two signed-in browser sessions showed the dinner payer owed ₹600, the repair payer owing ₹50 and the third member owing ₹550. Reporting ₹50 kept all three balances unchanged. After the recipient confirmed and both sessions reloaded, the balances were +₹550, ₹0 and −₹550. The iPhone participant confirmed joining this group. This test used typed input.

@@ -171,7 +171,7 @@ This is a separate membership model from the anonymous guest ledger and Business
 
 ### Finale shared expense ledger
 
-The group detail opens shared-ledger-ui.js. shared-expense-voice.js prepares independent expense rows using the existing conversation parser. Reviews and pending invitations refer to stable profile IDs. Only accepted memberships become ledger payer/share IDs. shared-expense-rules.js and the server reuse validateDraft before the membership-checked personal_ledger_request RPC locks the group and appends the batch or correction. The underlying revision table is private. Pending drafts use account/group-scoped session storage in the originating tab.
+The group detail opens shared-ledger-ui.js. shared-expense-voice.js removes an opening reference to the selected group before using the conversation parser to prepare one row per bill. Reviews and pending invitations refer to stable profile IDs. Only accepted memberships become ledger payer/share IDs. shared-expense-rules.js and the server reuse validateDraft before the membership-checked personal_ledger_request RPC locks the group and appends the batch or correction. The underlying revision table is private. Pending drafts use account/group-scoped session storage in the originating tab.
 
 Shared settlement uses shared-settlement-ui.js and the personal_settlement_request RPC. Reporting a payment creates a pending record. Only the authenticated recipient can confirm it. Both the database and UI calculate suggested transfers from current expense revisions and confirmed settlements. A recipient can opt in to QR sharing. The server returns payment details only for an eligible debtor and amount, and the browser generates and clears the QR locally.
 
