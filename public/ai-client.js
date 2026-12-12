@@ -1,12 +1,16 @@
+import { serviceAvailability } from './service-availability.js';
 export function createInterpreter({fetcher=fetch,getToken=async()=>null}={}){
-  let configuration,warmedAt=-Infinity;
-  async function enabled(){try{configuration??=fetcher('/api/interpret',{cache:'no-store'}).then(r=>r.ok?r.json():{enabled:false});return Boolean((await configuration).enabled);}catch{return false;}}
-  return {enabled,
+  const availability=serviceAvailability('/api/interpret',fetcher);
+  let warmedAt=-Infinity;
+  const enabled=async()=>await availability.check()===true;
+  return {enabled, availability:availability.check,
     // Wake the server function while the person is still speaking (Phase 10), so release doesn't wait for a cold start.
     // At most once a minute, only when AI is on (the first check is itself the wake-up); failures are ignored.
-    warm(now=Date.now()){if(now-warmedAt<60000)return;warmedAt=now;const first=configuration===undefined;void enabled().then(on=>on&&!first?fetcher('/api/interpret',{cache:'no-store'}):null).catch(()=>{});},
+    warm(now=Date.now()){if(now-warmedAt<60000)return;warmedAt=now;const first=!availability.checked;void enabled().then(on=>on&&!first?fetcher('/api/interpret',{cache:'no-store'}):null).catch(()=>{});},
     async interpret(context,signal){
-    if(!await enabled())return {disabled:true};
+    const available=await availability.check();
+    if(available===null)throw Object.assign(Error('Could not check AI availability.'),{status:502});
+    if(!available)return {disabled:true};
     const token=await getToken();
     if(signal?.aborted)throw Error('AI request cancelled.');
     const response=await fetcher('/api/interpret',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(context),signal});

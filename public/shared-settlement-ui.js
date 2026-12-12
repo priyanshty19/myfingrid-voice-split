@@ -86,7 +86,11 @@ export function createSettlementControls({doc,client,body,status,active,button,e
     if(!active(m)||m.saving)return;
     lock(m,true);
     try{await client.call(cmd);if(!active(m))return;hideQr();m.payment=false;
-      await load(m);if(active(m))status.textContent=cmd.action==='reportPayment'?'Reported. Waiting for the recipient.':cmd.action==='shareQr'?'QR preference saved.':'Payment status saved.';
+      const refreshed=await load(m);
+      if(active(m)){
+        const saved=cmd.action==='reportPayment'?'Reported. Waiting for the recipient.':cmd.action==='shareQr'?'QR preference saved.':'Payment status saved.';
+        status.textContent=saved+(refreshed?'':' Latest balances could not load. Tap Retry to refresh.');
+      }
     }finally{if(active(m))lock(m,false);}
   }
   function render(m,transfers){

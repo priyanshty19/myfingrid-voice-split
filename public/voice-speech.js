@@ -1,11 +1,12 @@
+import { serviceAvailability } from './service-availability.js';
 import { createSpeech } from './speech.js';
 const MAX_BYTES = 2_000_000;
 // One completed recording -> words -> existing editable review. This module has no persistence or confirmation API.
 export function createVoiceSpeech(host, callbacks, { fetcher = (...args) => host.fetch(...args), getToken = async () => null, consent = () => host.confirm('Send this microphone recording to Groq for English, Hindi or Hinglish transcription? Processing may occur outside India. This app does not store the recording.') } = {}) {
   const fallback = createSpeech(host, callbacks);
-  let configuration, generation = 0, active = null, allowed = false, selecting = false;
-  const enabled = async () => { try { configuration ??= fetcher('/api/transcribe', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.ok ? r.json() : { enabled: false }); return Boolean((await configuration).enabled); } catch { return false; } };
-  void enabled();
+  let generation = 0, active = null, allowed = false, selecting = false;
+  const availability = serviceAvailability('/api/transcribe', fetcher);
+  void availability.check();
   const tracksOff = turn => { if (!turn?.stream) return; const stream = turn.stream; turn.stream = null; stream.getTracks().forEach(track => { track.onended = null; track.stop(); }); };
   function stop() {
     generation++; selecting = false; fallback.stop();
@@ -28,12 +29,13 @@ export function createVoiceSpeech(host, callbacks, { fetcher = (...args) => host
       const token = await getToken();
       if (active !== turn) return;
       const response = await fetcher('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify({ audio: host.btoa(binary), type: turn.type }), signal: turn.controller.signal });
-      const body = await response.json();
+      if (response.status === 401) throw Error('The voice session expired. Reconnect and try a new recording, or type instead.');
+      const body = await response.json().catch(() => ({}));
       if (active !== turn) return;
       if (!response.ok) throw Error(body.error || 'Voice transcription failed. Retry or type instead.');
       if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 800) throw Error('No usable words returned. Retry or type instead.');
       const text = body.text; stop(); callbacks.onText(text, null, turn.context, turn.notice ? { notice: turn.notice } : undefined);
-    } catch (error) { fail(turn, error.message || 'Voice transcription failed. Retry or type instead.'); }
+    } catch (error) { fail(turn, error instanceof TypeError ? 'Could not reach voice transcription. Retry with a new recording or type instead.' : error.message || 'Voice transcription failed. Retry or type instead.'); }
   }
   function finish() {
     if (selecting) { stop(); callbacks.onError('Microphone was not ready. Wait for “Speak now” before speaking.'); return; }
@@ -48,7 +50,16 @@ export function createVoiceSpeech(host, callbacks, { fetcher = (...args) => host
   }
   async function start(language = 'en', context = null, options = {}) {
     stop(); const ticket = generation; selecting = true; callbacks.onState('starting');
-    if (!await enabled()) { if (ticket === generation) { selecting = false; fallback.start(language, context, options); } return; }
+    const configured = await availability.check();
+    if (!configured) {
+      if (ticket !== generation) return;
+      selecting = false;
+      if (configured === null && !fallback.supported) {
+        callbacks.onState('idle');
+        callbacks.onError('Could not reach voice transcription. Try speaking again or type your command.');
+      } else fallback.start(language, context, options);
+      return;
+    }
     if (ticket !== generation) return;
     selecting = false;
     if (!host.MediaRecorder || !host.navigator?.mediaDevices?.getUserMedia) { callbacks.onState('idle'); callbacks.onError('Audio recording is unavailable in this browser. Use HTTPS, type or use keyboard dictation.'); return; }
