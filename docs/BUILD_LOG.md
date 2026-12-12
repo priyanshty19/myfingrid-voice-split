@@ -1255,3 +1255,12 @@ The debtor reported ₹50. Both accounts still showed the original balances and 
 All 532 Node tests, syntax checks, the static build and PostgreSQL 17 permission, rollback and concurrent retry checks passed locally.
 
 After the third member accepted, the live three-account test used ₹900 for dinner shared by everyone and ₹500 for repairs shared by two. We added a third person to repairs in the review, checked the recalculated shares, then restored the two ₹250 shares. A double tap on **Good to go** saved one copy of each expense. Two signed-in browser sessions showed the dinner payer owed ₹600, the repair payer owing ₹50 and the third member owing ₹550. Reporting ₹50 kept all three balances unchanged. After the recipient confirmed and both sessions reloaded, the balances were +₹550, ₹0 and −₹550. The iPhone participant confirmed joining this group. This test used typed input.
+
+
+## 12 December 2026 — microphone recovery in a shared group
+
+Three synthetic ₹100 tea clips went through the production transcription endpoint using a normal guest session. All returned transcripts. The English clip produced a complete review. In the Hindi and Hinglish clips the recognizer misheard the amount and other words, so those reviews required correction. These clips measure a single controlled example per language. The device microphone and human timing trials are still open.
+
+A recording started in a group's expense form now carries that group's ID for the life of the capture. Unclear words open that group's editable review. Denied permission, an unavailable recorder or a failed upload reopens the same group's form with its manual fields and microphone retry. A cancelled capture cannot select a group for the next home-screen command.
+
+All 533 Node tests, JavaScript syntax checks, the static build and PostgreSQL 17 tests passed locally.
