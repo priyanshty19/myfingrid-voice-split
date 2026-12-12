@@ -178,3 +178,8 @@ Shared settlement uses shared-settlement-ui.js and the personal_settlement_reque
 [Shared finance tests](../test/shared-finance.test.js) exercise multi-expense English, Hindi and Hinglish words, integer shares and pending invitees. The [shared group UI tests](../test/shared-groups-ui.test.js) reopen a review after a lost save response and verify the request ID and payload remain stable. [Database finance tests](../supabase/tests/shared_finance.sql) verify the three-member dinner and repair ledger, payment reporting and recipient-only confirmation. The [rehearsal record](SHARED_GROUPS_VERIFICATION.md) distinguishes those fixtures from production device checks.
 
 The **Add expense** actions in the shared group directory and detail dialog open the same shared ledger editor. Its initial speech button retains the selected group for capture, while users can enter the fields directly.
+
+
+### Spoken payment receipts
+
+[shared-receipt-voice.js](../public/shared-receipt-voice.js) recognizes incoming payments in English, Hindi and Hinglish. The home microphone, typed commands and a recording started inside a shared group use the same receipt review. [shared-settlement-ui.js](../public/shared-settlement-ui.js) checks the signed-in recipient, payer and amount against that group's pending reports. Correcting a field updates the match. Only **Confirm received** submits the existing report's ID to the settlement API.

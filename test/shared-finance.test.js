@@ -64,3 +64,18 @@ test('naming the selected group before a bill never creates an empty expense', (
   const [row] = sharedExpenseRows('I paid 100 rupees for Trip (2) tickets, split equally between everyone', named, actor);
   assert.match(row.description, /Trip \(2\) tickets/i);
 });
+
+test('incoming payment words identify direction and keep rupees in paise', async()=>{
+  const {receivedPayment,receiptSender}=await import('../public/shared-receipt-voice.js');
+  for(const text of ['Piyush gave me 1000 rupees.', 'I received ₹1,000 from Piyush.', 'Piyush ne mujhe 1000 rupaye diye.', 'पीयूष ने मुझे १००० रुपये दिए।']){
+    const intent=receivedPayment(text);
+    assert.equal(intent.amount,100000);
+    assert.equal(receiptSender(intent.payer,group.members)?.id,group.members[1].id);
+  }
+  for(const text of ['Piyush paid ₹500 for repairs','I paid Piyush ₹100','I paid ₹100 for tea, split it with everyone'])assert.equal(receivedPayment(text),null);
+  assert.equal(receivedPayment('Did Piyush give me ₹100?')?.amount??null,null);
+  assert.equal(receivedPayment('Piyush paid me ₹500 or ₹100').amount,null);
+  assert.equal(receivedPayment('Piyush gave me one hundred and fifty rupees').amount,15000);
+  assert.equal(receiptSender('Piyus',group.members),null);
+  assert.equal(receiptSender('Piyush',[group.members[1],{...group.members[2],displayName:'Piyush'}]),null);
+});

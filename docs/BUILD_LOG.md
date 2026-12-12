@@ -1264,3 +1264,12 @@ Three synthetic ₹100 tea clips went through the production transcription endpo
 A recording started in a group's expense form now carries that group's ID for the life of the capture. Unclear words open that group's editable review. Denied permission, an unavailable recorder or a failed upload reopens the same group's form with its manual fields and microphone retry. A cancelled capture cannot select a group for the next home-screen command.
 
 All 533 Node tests, JavaScript syntax checks, the static build and PostgreSQL 17 tests passed locally.
+
+
+## 12 December 2026 — incoming payments from the shared microphone
+
+An iPhone recording showed a pending incoming report in a shared group. Starting the microphone closed the ledger and showed the listening button on the Groups screen. A screenshot showed the recognized receipt in the fictional-member composer.
+
+Shared capture now displays the selected group while listening. “Kabir gave me 1000 rupees” opens a receipt review with the signed-in member as recipient. The review also handles Hindi, Hinglish and typed commands. It lists incoming pending reports and lets the recipient correct the payer and amount. Confirmation is available for an exact match. A self-reference, an unknown payer or a different amount cannot confirm another report.
+
+All 535 Node tests, syntax checks, the static build and isolated PostgreSQL 17 tests passed. The receipt regression reproduces the same-account ₹1,000 example against a pending ₹50 report. It verifies that changing both details enables confirmation and that a double tap submits the matching report once.

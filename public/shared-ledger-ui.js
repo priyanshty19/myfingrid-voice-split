@@ -1,7 +1,8 @@
 import {createSettlementControls,settlementMovements} from './shared-settlement-ui.js';
 import {amountsIn,parseMoney} from './numbers.js';
 import {balances,money,simplifyBalances,splitEqual,today,validateDraft} from './domain.js';
-import {reviewPeople,sharedExpenseRows} from './shared-expense-voice.js';
+import {receivedPayment} from './shared-receipt-voice.js';
+import {reviewPeople,sharedExpenseRows,stripGroupIntro} from './shared-expense-voice.js';
 
 const label=p=>(p.displayName?p.displayName+' · ':'')+'@'+p.handle+(p.pending?' (invited)':'');
 const blank=()=>({description:'',amountText:'',payer:'',participants:[],split:null,date:today(),issue:''});
@@ -64,7 +65,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     const people=reviewPeople(m.group),review=m.review;
     if(m.offerMic){
       sectionTitle('Add expense · '+m.group.name);
-      m.micButton=button('Speak an expense',()=>{close();startVoice(m.group.id);},true);
+      m.micButton=button('Speak an expense',()=>{close();startVoice(m.group.id,m.group.name);},true);
       body.append(m.micButton);
     }
     review.rows.forEach((row,index)=>{
@@ -137,13 +138,19 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     finally{if(active(m))lock(m,false);}
   }
   function detail(m){
-    body.replaceChildren();sectionTitle(m.group.name);status.textContent='';const saved=read(m);
+    body.replaceChildren();sectionTitle(m.group.name);status.textContent='';
+    if(m.receipt){
+      const receipt=m.receipt;m.receipt=null;
+      sectionTitle('Review received payment · '+m.group.name);
+      payments.reviewReceipt(m,receipt);return;
+    }
+    const saved=read(m);
     if(saved){
       body.append(button(saved.payload?'Check previous save':'Resume expense review',()=>start(m,null,saved),true));
       if(!saved.payload)body.append(button('Discard draft',()=>{clear(m);detail(m);}));
     }
     const protect=fn=>()=>{if(read(m)){status.textContent='Resume or discard the existing draft first.';return;}fn();};
-    body.append(button('Speak an expense',protect(()=>{close();startVoice(m.group.id);}),true),button('Enter expense',protect(()=>start(m,[blank()]))));
+    body.append(button('Speak an expense or payment',protect(()=>{close();startVoice(m.group.id,m.group.name);}),true),button('Enter expense',protect(()=>start(m,[blank()]))));
     const state={groups:[m.group],expenses:[...m.expenses.map(e=>({...e,groupId:m.group.id})),...settlementMovements(m.settlements,m.group.id)]};
     body.append(el('h3','Balances'));
     for(const p of balances(state,m.group.id))body.append(el('p','@'+p.handle+' · '+(p.net>0?'is owed '+money(p.net):p.net<0?'owes '+money(-p.net):'settled up')));
@@ -169,6 +176,10 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   }
   function open(group,words='',intent='ledger',notice=''){
     const m={owner:getProfile()?.id,group,expenses:[],settlements:[],review:null};show(m);
+    if(intent==='expense'||intent==='receipt'){
+      m.receipt=receivedPayment(stripGroupIntro(words,group.name));
+      if(m.receipt){status.textContent='Checking reported payments…';void load(m);return;}
+    }
     if(intent==='expense'||intent==='entry'){
       if(read(m)){start(m,null,read(m));status.textContent='Your previous draft is open. Finish or discard it before starting another.';return;}
       m.offerMic=intent==='entry';
@@ -180,12 +191,18 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   function route(words,selected=null,allowUnqualified=false){
     if(!getProfile()?.id||/\b(?:private|local|device) group\b|निजी ग्रुप/iu.test(words))return false;
     const finance=/₹|\b(?:paid|spent|expense|split|balance|owe|owes|rupaye|kharcha|diye|settle)\b|रुपये|खर्च|बकाया|हिसाब|दिए|बाँटो/iu.test(words);
-    if(!finance||/\b(?:create|invite)\b|ग्रुप.*बनाओ/iu.test(words))return false;
     const available=groups();const matched=available.filter(g=>words.toLowerCase().includes(g.name.toLowerCase()));
+    const isReceipt=receivedPayment(words)||matched.some(group=>receivedPayment(stripGroupIntro(words,group.name)));
+    if(!(finance||isReceipt)||/\b(?:create|invite)\b|ग्रुप.*बनाओ/iu.test(words))return false;
+    if(isReceipt&&allowUnqualified&&!available.length){
+      show({owner:getProfile().id,group:{name:'Review received payment'}});
+      status.textContent='Open a joined shared group to check its reported payments.';
+      body.append(button('Back to groups',close));return true;
+    }
     const chosen=matched.length?matched:available.filter(g=>g.id===selected);
     if(!chosen.length&&!allowUnqualified||!available.length)return false;
     const options=chosen.length?chosen:available;
-    const kind=/\b(?:settle|repay|reimburse)\b|चुकाना|निपटाना/iu.test(words)?'settle':/\b(?:balances?|owe|owes)\b|बकाया|हिसाब/iu.test(words)?'ledger':'expense';
+    const kind=isReceipt?'receipt':/\b(?:settle|repay|reimburse)\b|चुकाना|निपटाना/iu.test(words)?'settle':/\b(?:balances?|owe|owes)\b|बकाया|हिसाब/iu.test(words)?'ledger':'expense';
     if(options.length===1)open(options[0],words,kind);
     else {const m={owner:getProfile().id,group:{name:'Choose a shared group'}};show(m);for(const g of options)body.append(button(g.name,()=>open(g,words,kind)));}
     return true;
