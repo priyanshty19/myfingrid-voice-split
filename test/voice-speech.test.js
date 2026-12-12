@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createVoiceSpeech } from '../public/voice-speech.js';
 const settle = async () => { for(let i=0;i<15;i++)await new Promise(resolve=>setImmediate(resolve)); };
-function fixture({type='audio/webm;codecs=opus',enabled=true,permission,post,consent=()=>true}={}){
+function fixture({type='audio/webm;codecs=opus',enabled=true,permission,post,check,consent=()=>true}={}){
   const states=[],texts=[],errors=[],calls=[],recorders=[],timers=new Map();let id=0,stopped=0,streams=0;
   const track={stop(){stopped++;},onended:null};const stream={getTracks:()=>[track]};
   class Recorder{
@@ -12,7 +12,7 @@ function fixture({type='audio/webm;codecs=opus',enabled=true,permission,post,con
     stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['fictional audio'])});this.onstop?.();}
   }
   const host={MediaRecorder:Recorder,navigator:{mediaDevices:{getUserMedia:async()=>{streams++;return permission?permission():stream;}}},btoa:value=>Buffer.from(value,'binary').toString('base64'),setTimeout(fn,ms){timers.set(++id,{fn,ms});return id;},clearTimeout(key){timers.delete(key);}};
-  const voice=createVoiceSpeech(host,{onText:(...args)=>texts.push(args),onState:state=>states.push(state),onError:error=>errors.push(error)},{consent,getToken:async()=> 'guest.token',fetcher:async(url,options={})=>{calls.push({url,options});return options.method==='POST'?post?post(options):Response.json({text:'Piyush paid 500 for repair split between Piyush and Shivam'}):Response.json({enabled});}});
+  const voice=createVoiceSpeech(host,{onText:(...args)=>texts.push(args),onState:state=>states.push(state),onError:error=>errors.push(error)},{consent,getToken:async()=> 'guest.token',fetcher:async(url,options={})=>{calls.push({url,options});return options.method==='POST'?post?post(options):Response.json({text:'Piyush paid 500 for repair split between Piyush and Shivam'}):check?check():Response.json({enabled});}});
   return {voice,states,texts,errors,calls,recorders,timers,track,stream,get stopped(){return stopped;},get streams(){return streams;}};
 }
 for(const type of ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'])test('record once, stop microphone, transcribe and pass uncertain words to review: '+type,async()=>{
@@ -52,4 +52,13 @@ test('startup, finalization and upload deadlines release tracks and never emit a
 test('oversize audio and unsupported recording formats fail without an upload',async()=>{
   const f=fixture();await f.voice.start();f.recorders[0].ondataavailable({data:new Blob([new Uint8Array(2_000_001)])});assert.match(f.errors[0],/too large/);assert.equal(f.calls.length,1);assert.equal(f.stopped,1);
   const g=fixture({type:'unsupported'});await g.voice.start();assert.match(g.errors[0],/supported audio format/);assert.equal(g.stopped,1);assert.equal(g.calls.length,1);
+});
+
+test('a failed discovery can recover on a later explicit recording without resending audio',async()=>{
+  let probes=0;
+  const f=fixture({check:()=>++probes===1?Response.json({}, {status:503}):Response.json({enabled:true})});
+  await f.voice.start();assert.equal(f.recorders.length,0);
+  await f.voice.start();assert.equal(f.recorders.length,1);
+  assert.equal(f.calls.filter(c=>c.options.method==='POST').length,0);
+  f.voice.finish();await settle();assert.equal(f.texts.length,1);
 });

@@ -1,6 +1,30 @@
-# Phase 4 command guide
+# Voice Split command guide
 
-Choose a group; choose a fictional speaker when using personal pronouns or personal balance questions. Fully named expenses can be added without speaker attribution. Use the page **Hold to speak** button: hold until “Speak now”, speak, then release to stop. Capture stays on the page; the popup opens after release when the words return, with the editable transcript and any complete preview. You can type into Your words instead. There is no language selector or Dictation Help dropdown. The app infers English, Hindi or Hinglish from the words and keeps short answers/names in the current language. Spoken Hindi/Hinglish uses Latin letters and numeric amounts, e.g. `maine 150 rupaye chai ke liye diye`. Typed Hindi retains Devanagari. Screen labels stay English and clarification text follows the inferred transcript language. Read-aloud is disabled completely.
+## Shared Personal groups
+
+After signing in, open an account group and tap **Speak in this group**. Wait for **Speak now**, speak, then tap **Stop and review**. **Type instead** uses the same group. “I” identifies the signed-in member. Use **Edit words**, **Speak again** or **Edit details** to correct the review. **Good to go** saves the batch.
+
+| Say | Expected review or action |
+| --- | --- |
+| “I paid 900 for dinner and 500 for snacks, split equally between everyone.” | Two expenses, same payer, ₹1,400 total. |
+| “I paid 900 for dinner, Piyush pays 70% and Shivam pays 30%.” | ₹630 for Piyush and ₹270 for Shivam. A 70/50 allocation requires a correction. |
+| “Split 850 for Uber, I paid, Piyush owes 500 and Shivam owes the rest.” | One expense, with ₹500 and ₹350 in shares. |
+| “Yesterday I paid 900 for dinner, split equally between everyone.” | One expense dated yesterday in IST. |
+| “Maine dinner ke liye 900 diye, sab mein barabar baanto.” | ₹900 paid by the speaker and divided equally. |
+| “मैंने खाने के लिए नौ सौ दिए, सब में बराबर बाँट दो।” | ₹900 divided equally across the joined members. |
+| “Change the second expense to 600.” | Only the second bill changes in an active review. |
+| “Remove Shivam from the dinner.” | Recalculates that bill with the remaining participants. |
+| “How much do I owe Piyush?” | Opens group balances. |
+| “I paid Piyush 500.” | Asks whether to review an expense or a repayment. |
+| “Sahoo gave me 1000 rupees.” | Checks for a matching pending payment to the signed-in recipient. The recipient confirms receipt separately. |
+
+Use a display name from **Profile** or an exact @username. For an unknown or colliding name, choose the intended joined account in the review. The mapping applies to the current review. A pending invitee can stay in a draft until they accept. A statement such as “Piyush ne 500 diye aur maine 900 diye” needs clarification about the bills and allocation.
+
+For the three-member dinner and repair example, optional Business commands and interruption drills, see the [demo script](DEMO_SCRIPT.md).
+
+## Private groups on this device
+
+The following legacy examples use the **On this device** directory and its fictional members. Open the private group first and choose a speaker for first-person expenses. The page microphone uses a tap to start and a second tap to stop. English controls are available alongside Hindi and Hinglish input.
 
 Browser recognition needs a language hint and uses the current transcript language: initially `en-IN`, and `hi-IN` for Hindi/Hinglish. This is not guaranteed automatic audio-language identification. English/mixed recognition depends on the browser; review or type corrections. External device/Wispr dictation still works in the same text box, without an embedded API.
 
@@ -116,7 +140,7 @@ Tap the microphone, speak after “Speak now”, tap again, then review the word
 
 Save only after preview: **confirm group**, **group save karo**, **ग्रुप सेव करो**; or **confirm members**, **members save karo**, **सदस्य सेव करो**. Existing expense confirmation phrases remain unchanged. Say a full name for removal from the pending list; existing saved people cannot be removed by voice. Group names resolve literally or through existing explicit aliases, without fuzzy guessing. A create-group command can include its first equal expense in the same turn. Both changes share one editable preview and one save; other combinations still need separate commands.
 
-Mode commands are whole sentences only: “Sharma ka khata kholo” or a group named Business never switches modes. The header **Personal | Business** switch does the same by tap and is remembered on this device. An open draft blocks a mode change until it is finished or cancelled. Until Business entries arrive (engineering plan Phase 4), Business voice understands only “personal mode” and saves nothing.
+Mode commands are whole sentences only: “Sharma ka khata kholo” or a group named Business never switches modes. The header **Personal | Business** switch does the same by tap and is remembered on this device. An open draft blocks a mode change until it is finished or cancelled.
 
 Speech recovery: “group Party with …” can open a reviewed group draft when recognition drops “create”. An unseparated string such as “Priyansh Piyush Shivam” asks whether each word is a member. Choose **Each word is a member** or say **separate names**; full names can instead be entered individually. A mixed unfamiliar list such as “Alex Kim and Sam” offers **Keep full names**. Explicit commas keep full-name boundaries. Recognition spellings stay editable and are never silently corrected. Low/unknown confidence requires explicit acceptance. Complete tentative previews can use **Good to go**; incomplete or ambiguous words still use **Good to go** without saving.
 
@@ -168,6 +192,9 @@ Hinglish: “Picnic group banao Asha aur Kabir ke saath. Do kharche add karo. As
 If recording stops during a second expense (for example “transaction done by Shivam for the purpose of boating to be SP”), its known payer/description stay in a separate row. The first expense stays intact. Fill the missing amount, equal-split choice and participants, then Update review. Good to go remains disabled until the entire review is valid. A displayed capture warning identifies a recording/length interruption; it does not claim that missing audio was recovered.
 
 ## Business mode (Khata)
+
+Say “Sharma ko 1000 ka payment link bhejo” to review a simulated ₹1,000 request against that party’s outstanding balance. A negative report (“Ramesh ne 2000 nahi diye”) or a payment question creates no positive receipt. “Kal ka hisaab” uses yesterday’s IST calendar date for activity. Current outstanding is shown separately.
+
 
 Switch with the **Business** button or say "business mode". Tap to speak on the page (tap again to stop), or tap **type an entry**. Each preview needs **Good to go** (or "good to go", "confirm", "haan save karo" spoken as a fresh turn). "Cancel" or "rehne do" drops the draft.
 
@@ -268,4 +295,4 @@ These route before the private ledger parser and keep editable Review + Good to 
 - Spoken handle: “Create group Goa and invite at piyush underscore zero seven.” Check the resolved @username before confirming.
 - Incoming invitation: “Accept invitation for Goa Trip” / “Decline invitation for Goa Trip.” The invitation review still requires Good to go.
 
-A name alone does not select a real account. Type/find the exact username if speech loses its spelling. Mixed group/expense/payment commands are kept but blocked in this first membership-only release. Pending invitations do not become active members or balances. The microphone remains tap-to-start/tap-to-stop; simulated transcripts do not prove actual microphone accuracy.
+A name alone does not select a real account. Type/find the exact username if speech loses its spelling. Shared membership and financial changes have separate reviews. Confirm the invitations and open the joined group for expenses. Pending invitations do not become active members or balances. The microphone remains tap-to-start/tap-to-stop; simulated transcripts do not prove actual microphone accuracy.

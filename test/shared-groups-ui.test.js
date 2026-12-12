@@ -261,3 +261,19 @@ test('a removed group or an explicit conflicting destination never redirects a s
   assert.match(f.$('sharedGroupsStatus').textContent,/check access/);
   assert.equal(f.writes.length,0);f.screen.dispose();
 });
+
+test('shared directory and activity use the same joined groups, account balances and confirmation counts',async()=>{
+  const f=await fixture(()=>{});
+  assert.equal(f.screen.listed,true);
+  const group={id:G,name:'Trip',version:1,members:[{id:A,profileId:A,handle:'asha'}],invites:[]};
+  f.setRead({groups:[group],invitations:[],positions:{[G]:{net:60000,pending:1}},activity:[{groupId:G,title:'Dinner',amount:90000,kind:'Expense added'}]});
+  await f.screen.refresh();
+  assert.deepEqual(f.$('groups').children.map(el=>el.textContent),['Trip']);
+  assert.deepEqual(descendants(f.$('sharedOverview')).filter(el=>el.tagName==='DD').map(el=>el.textContent),['₹600','₹0','1']);
+  assert.match(f.$('sharedActivity').children[0].textContent,/Dinner · ₹900 · Trip/);
+  f.$('sharedActivity').children[0].onclick();await tick();
+  assert.equal(f.calls.at(-1).groupId,G);assert.equal(f.writes.length,0);
+  f.signOut();assert.equal(f.screen.listed,false);assert.equal(f.$('sharedOverview').hidden,true);assert.equal(f.$('groups').children.length,0);
+  assert.doesNotMatch(f.$('sharedActivity').children[0].textContent,/Dinner/);
+  f.screen.dispose();
+});

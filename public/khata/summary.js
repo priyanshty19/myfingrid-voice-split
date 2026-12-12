@@ -22,16 +22,28 @@ export function khataTotals(state) {
 
 // The days a spoken period covers, ending on `day`: today, yesterday, this week (from Monday) or this month.
 export function periodRange(period, day) {
-  if (period === 'yesterday') { const y = addDays(day, -1); return { from: y, to: y }; }
+  if (period === 'yesterday' || period === 'day_before_yesterday') {
+    const date = addDays(day, period === 'yesterday' ? -1 : -2);
+    return { from: date, to: date };
+  }
+  if (period === 'last_week') {
+    const lastSunday = addDays(periodRange('this_week', day).from, -1);
+    return { from: addDays(lastSunday, -6), to: lastSunday };
+  }
+  if (period === 'last_month') {
+    const lastDay = addDays(`${day.slice(0, 8)}01`, -1);
+    return { from: `${lastDay.slice(0, 8)}01`, to: lastDay };
+  }
   if (period === 'this_week') { const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7; return { from: addDays(day, -weekday), to: day }; }
   if (period === 'this_month') return { from: `${day.slice(0, 8)}01`, to: day };
   return { from: day, to: day };
 }
 
-// Activity between `from` and `day` (inclusive); balances, overdue and due-soon figures are as of `day`.
-export function khataSummary(state, day, { from = day, period = 'today' } = {}) {
+// Activity is limited to the requested window. Balances and due counts describe the current ledger.
+export function khataSummary(state, day, { period = 'today' } = {}) {
+  const { from, to } = periodRange(period, day);
   const live = state.entries.filter(e => e.status !== 'void' && e.type !== 'reversal');
-  const inRange = date => date >= from && date <= day;
+  const inRange = date => date >= from && date <= to;
   const on = type => live.filter(e => e.type === type && inRange(e.occurredOn));
   const sales = on('credit_sale'), received = on('payment_received'), paid = on('payment_made'), expenses = on('expense');
   const byId = new Map(state.entries.map(e => [e.id, e]));
@@ -48,7 +60,7 @@ export function khataSummary(state, day, { from = day, period = 'today' } = {}) 
   };
   const cash = list => total(list.filter(e => e.method === 'cash'));
   return {
-    day, from, period,
+    day, from, to, period,
     udhaarGiven: tally(sales),
     received: { ...tally(received), byMethod: byMethod(received) },
     settled: { amount: settledAmount, count: settledCount },
@@ -66,7 +78,7 @@ export function khataSummary(state, day, { from = day, period = 'today' } = {}) 
 
 const METHOD_WORDS = { cash: 'cash', upi: 'UPI', bank: 'bank', cheque: 'cheque', card: 'card', other: 'other' };
 const HINDI_METHODS = { cash: 'कैश', upi: 'UPI', bank: 'बैंक', cheque: 'चेक', card: 'कार्ड', other: 'अन्य' };
-const WHEN = { today: ['आज', 'Today'], yesterday: ['कल', 'Yesterday'], this_week: ['इस हफ़्ते', 'This week'], this_month: ['इस महीने', 'This month'] };
+const WHEN = { today: ['आज', 'Today'], yesterday: ['कल', 'Yesterday'], this_week: ['इस हफ़्ते', 'This week'], this_month: ['इस महीने', 'This month'], day_before_yesterday: ['परसों', 'Day before yesterday'], last_week: ['पिछले हफ़्ते', 'Last week'], last_month: ['पिछले महीने', 'Last month'] };
 // A fixed template filled only from the summary numbers; no AI writes this sentence. Hindi is written in Devanagari.
 export function summarySentence(summary, language = 'hi') {
   const english = language === 'en', [hi, en] = WHEN[summary.period] ?? WHEN.today;
@@ -74,9 +86,9 @@ export function summarySentence(summary, language = 'hi') {
   const via = methods ? ` (${methods})` : '';
   const overdue = summary.overdue.count;
   if (english) return `${en}: ${money(summary.udhaarGiven.amount)} given on credit, ${money(summary.received.amount)} received${via}. ${money(summary.settled.amount)} settled.`
-    + `${summary.expenses.amount ? ` Expenses ${money(summary.expenses.amount)}.` : ''} Total to collect ${money(summary.receivable)}; ${overdue} ${overdue === 1 ? 'payment' : 'payments'} overdue.`;
+    + `${summary.expenses.amount ? ` Expenses ${money(summary.expenses.amount)}.` : ''} ${summary.period === 'today' ? 'Total to collect' : 'Currently to collect'} ${money(summary.receivable)}; ${overdue} ${overdue === 1 ? 'payment' : 'payments'} overdue.`;
   return `${hi} ${money(summary.udhaarGiven.amount)} उधार दिया, ${money(summary.received.amount)} वापस आए${via}। ${money(summary.settled.amount)} सेटल हुआ।`
-    + `${summary.expenses.amount ? ` खर्चा ${money(summary.expenses.amount)}।` : ''} कुल बाकी ${money(summary.receivable)}; ${overdue} पेमेंट ओवरड्यू।`;
+    + `${summary.expenses.amount ? ` खर्चा ${money(summary.expenses.amount)}।` : ''} ${summary.period === 'today' ? 'कुल बाकी' : 'अभी कुल बाकी'} ${money(summary.receivable)}; ${overdue} पेमेंट ओवरड्यू।`;
 }
 
 // Khata home list: overdue first (oldest due date first), then due within a week, then the largest balances.

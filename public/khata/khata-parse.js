@@ -17,7 +17,10 @@ const GOODS = 'maal|saman|samaan|stock|goods';
 const SETTLES_ALL = '(?:purana|pichla|pura|poora|sara|saara)\\s+hisaa?b(?:\\s+(?:clear|saaf|barabar|khatam|settle|chukta))?|hisaa?b\\s+(?:clear|saaf|barabar|khatam|settle|chukta)|(?:pura|poora|full)\\s+(?:settle|clear|payment)|full\\s+and\\s+final|sab\\s+clear|khata\\s+clear|account\\s+clear|baaki\\s+clear|chukta';
 const METHODS = [['card', 'credit\\s+card|debit\\s+card|card|swipe'], ['upi', 'upi|g\\s?pay|google\\s+pay|phone\\s?pe|paytm|bhim|online|qr'], ['cash', 'cash|nakad|nagad|naqad|nakdi|nagdi'], ['bank', 'neft|imps|rtgs|bank\\s+transfer|bank|account\\s+(?:mein|me|main)|transfer'], ['cheque', 'cheque|check|chek|chq']];
 const EXPENSES = [['Rent', 'kiraya|kiraaya|kiraye|rent'], ['Electricity', 'bijli(?:\\s+ka)?(?:\\s+bill)?|light\\s+bill|electricity'], ['Chai-paani', 'chai[-\\s]?paani|chai[-\\s]?pani|chai|nashta|snacks'], ['Fuel', 'petrol|diesel|fuel'], ['Salary', 'salary|tankhwah|tankha|pagaar|mazdoori|labour|labor|wages'], ['Expense', 'kharcha|kharch|kharche|expenses?']];
-const SUMMARY = '(?:aaj|kal|is\\s+hafte|is\\s+mahine|din)\\s+ka\\s+hisaa?b|aaj\\s+kitna|kitna\\s+udhaa?r\\s+baaki|kitna\\s+settle|aaj\\s+ki\\s+(?:summary|report)|today(?:\'s)?\\s+(?:summary|hisaa?b|report)|(?:daily\\s+)?summary(?:\\s+for\\s+today)?|aaj\\s+ka\\s+summary';
+const PREVIOUS = 'pichh?a?le|pichhla|pichhala';
+const WEEK = 'hafte|hafta|haphate|haphte';
+const MONTH = 'mahine|mahina';
+const SUMMARY = '(?:aaj|kal|para?so[nm]?|(?:is|'+PREVIOUS+')\\s+(?:'+WEEK+'|'+MONTH+')|din)\\s+ka\\s+hisaa?b|aaj\\s+kitna|kitna\\s+udhaa?r\\s+baaki|kitna\\s+settle|aaj\\s+ki\\s+(?:summary|report)|(?:today|yesterday)(?:[’\']s)?\\s+(?:summary|hisaa?b|report)|(?:daily\\s+)?summary(?:\\s+for\\s+today)?|aaj\\s+ka\\s+summary';
 const BALANCE = '(?:ka|ki|ke)\\s+(?:kitna|kitne|balance|hisaa?b|khaa?ta|baaki|bakaya|udhaa?r|ledger)';
 const COLLECT = '(?:qr|payment\\s+link|pay\\s+link|link)\\s+(?:banao|bhejo|bana\\s+do|bhej\\s+do|send|create|generate)|(?:send|create|make)\\s+(?:a\\s+)?(?:payment\\s+|pay\\s+)?(?:link|qr)|collect\\s+payment';
 const REMIND = 'reminder|yaad\\s+dila(?:o|do)?|tagada|paise\\s+maang(?:o|na)?|remind';
@@ -26,7 +29,7 @@ const ROLE_SUFFIX = /^(?:wale|wala|waale|waala|wali|waali|walo|walon|vale|vala|w
 // Words that end a name when reading backwards from ko/se/ne/ka (fillers, verbs, money, goods, time).
 const STOP = new Set(('maine mene humne hamne hum main mai mein me aaj kal parso abhi aur and phir then toh to ki ka ke ne se ko hai hain tha the bhi i we today yesterday ok okay haan please a an is '
   + 'um umm uh uhh hmm hmmm erm acha accha achha '
-  + 'maal saman samaan stock goods udhaar udhar udhari udhaari credit wapas baaki baad purana hisaab hisab clear due payment paise paisa entry din hafte mahine week month '
+  + 'maal saman samaan stock goods udhaar udhar udhari udhaari credit wapas baaki baad purana hisaab hisab clear due payment pay link qr reminder paise paisa entry din hafte mahine week month '
   + 'diya diye di de dena liya liye li le lena aaye aaya mile mila jama bheja bhej kiya kiye kar karo gave paid received got pay from for on of with by my our sold bought '
   + 'cash nakad nagad upi bank cheque card online rupaye rupaya rupees rs inr hazaar hazar lakh crore sau pe par').split(' '));
 
@@ -72,7 +75,7 @@ function mask(text, phrase) {
 // quantities (“50 bags”) are skipped; a small number word (“bhej do”, “ek baar”) needs a rupee cue.
 const RUN = `${numberToken}(?:[ -]+(?!and${E})${numberToken}|[ -]+and[ -]+${numberToken})*`;
 const QUANTITY = new RegExp(`^\\s*(?:bags?|bori|boriyan|bore|kg|kgs|kilo|kilos|packets?|pieces?|pcs|dabbe|dabba|cartons?|litres?|liters?|ltr|quintals?|tons?|tonne|units?|nos|dozen|darjan|items?|box|boxes|baje|minutes?|ghante|hours?|saal|years?)${E}`, 'iu');
-export function khataAmounts(input) {
+export function khataAmounts(input, { collection = false } = {}) {
   let text = digits(String(input ?? '')).normalize('NFC');
   text = mask(text, parseDue(text)?.phraseText);
   text = text.replace(/(?<![\p{L}\p{N}])(?:utr|ref(?:erence)?|invoice|bill)\s*(?:no\.?|number|#)?\s*[a-z0-9-]{4,}/giu, m => ' '.repeat(m.length));
@@ -88,7 +91,11 @@ export function khataAmounts(input) {
     try { paise = parseMoney(raw); } catch { continue; }
     if (QUANTITY.test(rest)) continue;
     const cued = /(?:₹|\brs\.?|\binr|\brupees?)\s*$/iu.test(lead) || /^\s*(?:rupaye|rupaya|rupees?|rs\b|\/-)/iu.test(rest);
-    if (!/\d/u.test(raw) && paise < 10000 && !cued) continue;
+    // On a payment link “only fifty” names the amount; “ek link” counts a link
+    // and the final “do” in “bhej do” is an instruction, not two rupees.
+    const linkAmount = collection && !(/^(?:do|one|ek)$/iu.test(raw) && (
+      /\b(?:bhej|bana|kar|nikaal|nikal)\s*$/iu.test(lead) || /^\s*(?:payment\s+|pay\s+)?(?:links?|qr)\b/iu.test(rest)));
+    if (!/\d/u.test(raw) && paise < 10000 && !cued && !linkAmount) continue;
     if (/(?:peti|khokha|khoka)$/iu.test(raw) && !cued && !/^\s*(?:ka|ki|ke|diya|diye|aaye|mile|jama|udhaa?r|dena|bhej)/iu.test(rest)) continue;
     found.push({ paise, raw, index: m.index });
   }
@@ -99,17 +106,55 @@ export const isKhataConfirm = text => isConfirm(text) || /^(?:good to go|confirm
 export const isKhataCancel = text => isCancel(text) || /^(?:cancel entry|rehne do|chhodo|chhod do|mat karo|band karo)$/u.test(clean(text));
 export const QUERY_INTENTS = new Set(['summary_query', 'party_balance_query', 'collect_request', 'reminder_request', 'reversal']);
 
-function periodOf(text) {
-  if (pattern('kal\\s+ka|yesterday').test(text)) return 'yesterday';
-  if (pattern('is\\s+hafte|this\\s+week|hafte\\s+ka').test(text)) return 'this_week';
-  if (pattern('is\\s+mahine|this\\s+month|mahine\\s+ka').test(text)) return 'this_month';
-  return 'today';
+const PERIOD_WORDS = [
+  ['day_before_yesterday', 'day before yesterday|para?so[nm]?'],
+  ['last_week', `(?:last|previous) week|(?:${PREVIOUS}) (?:${WEEK})`],
+  ['last_month', `(?:last|previous) month|(?:${PREVIOUS}) (?:${MONTH})`],
+  ['this_week', `this week|is (?:${WEEK})|(?:${WEEK}) ka`],
+  ['this_month', `this month|is (?:${MONTH})|(?:${MONTH}) ka`],
+  ['yesterday', 'kal|yesterday'], ['today', 'aaj|today'],
+];
+export function periodOf(text) {
+  let remaining = text.toLowerCase().replace(/\s+/gu, ' ');
+  const found = new Set();
+  for (const [period, words] of PERIOD_WORDS) {
+    remaining = remaining.replace(pattern(words, 'giu'), () => { found.add(period); return ' '; });
+  }
+  if (found.size > 1 || parseDue(remaining) || /\d/u.test(remaining) || pattern('tomorrow|upcoming|next|previous|last|past|since|before|between|quarter|year|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december').test(remaining)) return null;
+  return found.size ? [...found][0] : 'today';
 }
 
 // Devanagari is read in Latin letters with Western digits, the same text the rules and the AI checks see.
 export const prepareKhataText = input => digits(/[ऀ-ॿ]/u.test(input) ? toHinglish(input) : input).normalize('NFC');
 export const methodIn = text => earliest(METHODS, prepareKhataText(text));
 export const expenseLabel = text => earliest(EXPENSES, prepareKhataText(text));
+
+// Dictation can omit punctuation. Check both the original question mark and the spoken
+// grammar before treating a payment as a statement, even if the model proposes an entry.
+export function nonEntrySpeech(input) {
+  const text = prepareKhataText(input).toLowerCase().replaceAll('’', "'");
+  if (/\bna\s+(?:di(?:ya|ye|yaa)|aaye|mile|mila|pay|bhej|kiya)\b/iu.test(text) || pattern("no|not|never|(?:did|do|does|is|are|was|were|has|have|had|can|could|would|should|wo)n'?t|nahin?|naheen|nhi|mat|bina|without").test(text)) return 'negative';
+  const futurePayment = /\b(?:will|going to|expect(?:s|ed)? to|yet to|waiting to)\s+(?:pay|receive|send|collect|get)\b/iu.test(text)
+    || pattern('den?ge|dega|degi|milenge|aayenge').test(text);
+  // A credit sale can legitimately say when the customer will pay.
+  if ((futurePayment && !(pattern(CREDIT).test(text) && pattern(GAVE).test(text)))
+      || /\b(?:looks? like|seems? like|i think|lagta hai|lagtaa hai)\b/iu.test(text) ||
+      pattern("if|unless|suppose|supposing|possibly|promised|expected|expecting|maybe|might|would|could|perhaps|hypothetically|agar|yadi|kaash|shayad|shaayad|hota|hotaa").test(text)) return 'conditional';
+  if (/\b(?:right|sahi hai|correct)\s*[!.।]*$/iu.test(text) || /[?？]/u.test(input) || pattern("kyaa?|whether").test(text) ||
+      /^(?:did|do|does|has|have|had|was|were|is|are|can|should|will|how|when|what|who|why)\b/iu.test(text.trim())) return 'question';
+  return null;
+}
+
+// An unrecognised or malformed money phrase on a link needs clarification. Omitting
+// it would turn the merchant's partial collection into a request for every open debt.
+export function collectionMoney(words) {
+  const text = prepareKhataText(words);
+  const amounts = khataAmounts(text, { collection: true });
+  const invalid = /(?:%|\b(?:half|quarter|portion|partial|percent|aadha|aadhi|hissa|pratishat)\b|[$€£]|\b(?:dollars?|usd|euros?|pounds?)\b|[-−]\s*(?:₹\s*)?\d|\b(?:minus|negative|zero|shunya)\b)/iu.test(text) || /(?<![\w.,])0+(?:\.0+)?(?![\w.,])/u.test(text) ||
+    (amounts.length === 0 && /[0-9₹]|\b(?:rupees?|rupaye|inr|rs)\b/iu.test(text));
+  return { amounts, amount: amounts.length === 1 && !invalid ? amounts[0].paise : null,
+    uncertain: invalid || amounts.length > 1 ? ['amount'] : [] };
+}
 
 export function parseKhata(input) {
   if (typeof input !== 'string' || !input.trim()) return null;
@@ -118,18 +163,24 @@ export function parseKhata(input) {
   const list = tokens(text);
   const command = { intent: 'unknown', partyText: null, roleText: null, amount: null, amounts: [], method: null, item: null, due: null, settlesAll: false, period: null, daysAgo: 0, description: null, sourceText, uncertain: [] };
   const has = source => pattern(source).test(text);
-  if (has(REVERSAL)) return { ...command, intent: 'reversal' };
   const amounts = khataAmounts(text);
-  const partyFor = () => before(list, 'ka') || before(list, 'ki') || before(list, 'ke') || before(list, 'ko') || after(list, text, 'to|for|of');
-  if (has(COLLECT)) return { ...command, intent: 'collect_request', ...partyFor() };
-  if (has(REMIND)) return { ...command, intent: 'reminder_request', ...partyFor() };
-  if (!amounts.length) {
+  const partyFor = () => before(list, 'ko') || before(list, 'ka') || before(list, 'ki') || before(list, 'ke') || after(list, text, 'to|for|of');
+  const blocked = nonEntrySpeech(sourceText);
+  if (has(SUMMARY) && (!blocked || blocked === 'question')) {
+    return { ...command, intent: 'summary_query', period: periodOf(text) };
+  }
+  if (!amounts.length && (!blocked || blocked === 'question')) {
     const m = text.match(pattern(BALANCE));
     const owner = m && person(walk(list, list.findIndex(t => t.start >= m.index) - 1, -1));
     const english = after(list, text, 'how\\s+much\\s+(?:does|do)') || (has('balance\\s+(?:of|for)|ledger\\s+(?:of|for)') ? after(list, text, 'balance\\s+(?:of|for)|ledger\\s+(?:of|for)') : null);
     if (owner || english) return { ...command, intent: 'party_balance_query', ...(owner || english) };
-    if (has(SUMMARY)) return { ...command, intent: 'summary_query', period: periodOf(text) };
   }
+  if (blocked) return { ...command, intent: 'non_entry', reason: blocked };
+  if (has(REVERSAL)) return { ...command, intent: 'reversal' };
+  if (/^(?:please\s+)?collect\b/iu.test(text) || has(COLLECT) || (has('link|qr') && has('send|create|generate|make|bhejo|bhej|banao|bana'))) {
+    return { ...command, intent: 'collect_request', ...(partyFor() || after(list, text, 'from') || after(list, text, 'send')), ...collectionMoney(sourceText) };
+  }
+  if (has(REMIND)) return { ...command, intent: 'reminder_request', ...partyFor(), ...collectionMoney(sourceText) };
   command.amounts = amounts;
   command.amount = amounts.length === 1 ? amounts[0].paise : null;
   command.method = earliest(METHODS, text);

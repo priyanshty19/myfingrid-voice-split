@@ -25,26 +25,36 @@ export function requestStatus(state, request, day) {
 
 // A link for a customer's open udhaar, oldest due first (at most 20 entries). An unexpired link for the same udhaar
 // is reused rather than creating a second reference for the same money.
-export function createPaymentRequest(state, partyId, { now, newId, bytes = randomBytes, source = 'manual' }) {
+export function createPaymentRequest(state, partyId, { now, newId, bytes = randomBytes, source = 'manual', amount = null }) {
   const party = state.parties.find(p => p.id === partyId);
   if (!party || !['customer', 'both'].includes(party.kind)) throw new KhataError('party', 'Payment links are for customers.');
   const open = openAmounts(state), day = indiaDay(now);
   const debts = state.entries.filter(e => e.partyId === partyId && e.type === 'credit_sale' && (open.get(e.id) ?? 0) > 0)
     .sort((a, b) => (a.dueOn ?? a.occurredOn).localeCompare(b.dueOn ?? b.occurredOn) || a.occurredOn.localeCompare(b.occurredOn)).slice(0, 20);
   if (!debts.length) throw new KhataError('nothing-due', `Nothing is due from ${party.displayName}.`);
+  const available = debts.reduce((sum, d) => sum + open.get(d.id), 0);
+  const requested = amount ?? available;
+  if (!Number.isSafeInteger(requested) || requested <= 0 || requested > available) {
+    throw new KhataError('amount', `Choose an amount from ₹0.01 to ${money(available)} for these entries.`);
+  }
   const ids = debts.map(d => d.id).sort().join(' ');
-  const current = state.paymentRequests.find(r => r.partyId === partyId && [...r.entryIds].sort().join(' ') === ids && ['open', 'partially_paid'].includes(requestStatus(state, r, day).status));
+  const current = state.paymentRequests.find(r => {
+    if (r.partyId !== partyId || [...r.entryIds].sort().join(' ') !== ids) return false;
+    const { status, due } = requestStatus(state, r, day);
+    return ['open', 'partially_paid'].includes(status) && due === requested;
+  });
   if (current) return { paymentRequest: current, save: null };
   const paymentRequest = {
-    id: safeId('pr', newId()), partyId, amount: debts.reduce((sum, d) => sum + open.get(d.id), 0), referenceId: newReference(bytes),
+    id: safeId('pr', newId()), partyId, amount: requested, referenceId: newReference(bytes),
     entryIds: debts.map(d => d.id), token: newToken(bytes), createdAt: now.toISOString(), expiresOn: addDays(day, LINK_DAYS), source,
   };
   return { paymentRequest, save: { requestId: safeId('link', newId()), paymentRequests: [paymentRequest] } };
 }
 
 // The reminder the merchant sends from their own WhatsApp or SMS. The app never sends messages itself.
-export function reminder({ merchant, party, due, link }) {
-  const text = `Namaste ${party.displayName} ji, ${merchant.name} ka ${money(due)} baaki hai. Aap yahan pay kar sakte hain: ${link}${merchant.isDemo ? ' (demo, simulated payment)' : ''}`;
+export function reminder({ merchant, party, due, link, partial = false }) {
+  const request = partial ? `${merchant.name} ke baaki balance mein se ${money(due)} ka payment request hai` : `${merchant.name} ka ${money(due)} baaki hai`;
+  const text = `Namaste ${party.displayName} ji, ${request}. Aap yahan pay kar sakte hain: ${link}${merchant.isDemo ? ' (demo, simulated payment)' : ''}`;
   return { text, whatsapp: `https://wa.me/?text=${encodeURIComponent(text)}`, sms: `sms:?&body=${encodeURIComponent(text)}` };
 }
 

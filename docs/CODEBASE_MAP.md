@@ -183,3 +183,15 @@ The **Add expense** actions in the shared group directory and detail dialog open
 ### Spoken payment receipts
 
 [shared-receipt-voice.js](../public/shared-receipt-voice.js) recognizes incoming payments in English, Hindi and Hinglish. The home microphone, typed commands and a recording started inside a shared group use the same receipt review. [shared-settlement-ui.js](../public/shared-settlement-ui.js) checks the signed-in recipient, payer and amount against that group's pending reports. Correcting a field updates the match. Only **Confirm received** submits the existing report's ID to the settlement API.
+
+## Finale voice review and account overview
+
+| Entry point | Responsibility |
+| --- | --- |
+| [Shared finance intent](../public/shared-finance-intent.js) and [expense clauses](../public/shared-expense-clauses.js) | Distinguish bills, enquiries and repayments, segment multiple amounts, and retain unresolved money or identity questions. |
+| [Shared expense voice](../public/shared-expense-voice.js), [conversation](../public/conversation.js), [numbers](../public/numbers.js) | Resolve spoken identities to stable profile IDs, parse Indian number expressions and build attempted allocations. |
+| [Expense review](../public/shared-expense-review.js) and [ledger UI](../public/shared-ledger-ui.js) | Apply corrections to active rows, validate the batch, compute impact using exact paise, and reuse the frozen request after a lost response. |
+| [Service availability](../public/service-availability.js) | Share in-flight transcription and interpretation configuration checks. A temporary failure leaves the next explicit attempt free to retry. |
+| [Account overview SQL](../supabase/migrations/20261212090000_personal_account_overview.sql) and [shared groups](../public/shared-groups.js) | Project signed-in membership, current positions, pending receipt counts and ten recent changes in the existing authenticated list call. Home, sidebar and Activity use that response. |
+| [Business parser](../public/khata/khata-parse.js), [flow](../public/khata/khata-flow.js), [collections](../public/khata/collect-ui.js), [summary](../public/khata/summary.js) | Guard negative or hypothetical entries, carry explicit collection amounts, and calculate requested reporting periods in IST. |
+| [Browser rehearsal](../scripts/verify-finale-browser.mjs), [command fixtures](../test/finale-shared-commands.test.js), [shared review tests](../test/shared-expense-review.test.js) | Exercise the speaking and editing controls, actual submission guard, interruptions, identity resolution and resulting member balances. |

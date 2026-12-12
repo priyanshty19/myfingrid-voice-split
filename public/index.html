@@ -50,12 +50,11 @@
   <div id="workspace" class="workspace" hidden inert>
     <aside class="sidebar" aria-label="Groups">
       <p class="nav-caption">SPLIT & SHARE</p>
-      <h2>Your groups <span id="groupCount"></span></h2>
-      <nav id="groups" aria-label="Sample groups"></nav>
-      <p class="sidebar-footnote">Fictional sample groups.<br>No bank connections.</p>
+      <h2>Shared groups <span id="groupCount"></span></h2>
+      <nav id="groups" aria-label="Shared account groups"></nav>
     </aside>
     <main id="main" tabindex="-1">
-      <p id="ledgerStatus" class="composer-notice" role="status">Fictional samples · Saved only on this device.</p>
+      <p id="ledgerStatus" class="composer-notice" role="status"></p>
       <button id="reloadLedger" class="text-button" hidden>Load latest saved data</button>
       <nav class="bottom-nav" aria-label="Main navigation"><button id="groupsTab" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4a3 3 0 0 1 0 6M19 20v-2a6 6 0 0 0-2-4"/></svg>Groups</button><button id="activityTab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="m6 13 4-4 3 6 3-4h2"/></svg>Activity</button><button id="aboutTab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg>About</button></nav>
       <div class="page-heading"><div class="personal-heading"><p class="eyebrow">SHARED EXPENSES, SIMPLY</p><h1 id="pageTitle">Your groups</h1></div><div class="khata-heading"><p class="eyebrow">BUSINESS खाता</p><h1>खाता</h1></div><div class="page-actions"><button id="createGroupButton" class="button">Create group</button><button id="addExpenseButton" class="button primary" aria-describedby="pageVoicePrivacy pageVoiceStatus" aria-pressed="false"><span aria-hidden="true">◉</span> <span id="pageVoiceLabel">Tap to speak</span></button></div></div>
@@ -67,12 +66,16 @@
         <section id="sharedGroupsPanel" aria-labelledby="sharedGroupsHeading">
           <div class="section-heading"><h2 id="sharedGroupsHeading">Shared groups</h2><button id="refreshSharedGroups" class="text-button" type="button">Refresh</button></div>
           <p id="sharedGroupsStatus" class="field-hint" role="status" aria-live="polite">Loading your shared groups…</p>
-          <div id="sharedInvitations" aria-label="Group invitations"></div><div id="sharedGroupCards"></div>
+          <dl id="sharedOverview" aria-label="Your position across shared groups" hidden></dl>
+          <div id="sharedGroupCards"></div>
+          <section id="homeActivity" hidden><h3>Recent shared activity</h3><div id="sharedRecent"></div></section>
+          <div id="sharedInvitations" aria-label="Group invitations"></div>
         </section>
         <details id="localGroups" class="local-groups"><summary>On this device</summary><p class="field-hint">These private groups are separate from shared account groups.</p><button id="createLocalGroup" class="text-button" type="button">Create a private group</button><div id="groupCards"></div></details>
       </section>
       <button id="backToGroups" class="back-button">← All groups</button>
-      <section id="activityPanel" class="activity-panel" aria-label="Recent expenses" hidden><p class="directory-intro">Expenses across your groups.</p><div id="activityList"></div></section>
+      <section id="activityPanel" class="activity-panel" aria-label="Recent expenses" hidden><h2>Shared activity</h2><div id="sharedActivity"></div>
+        <details class="local-groups"><summary>Expenses on this device</summary><div id="activityList"></div></details></section>
       <section id="khataPanel" class="khata-panel" aria-label="Business खाता">
         <p id="khataMerchant" class="khata-merchant"></p>
         <section id="shopCard" class="khata-inbox shop-card" aria-labelledby="shopHeading" hidden>
@@ -137,7 +140,7 @@
           <section class="members-section" aria-labelledby="memberHeading"><div class="section-heading"><h3 id="memberHeading">Group balances</h3><span id="memberCount"></span></div><div id="members" class="members"></div><details id="simplifyDetails" class="simplify-balances"><summary>Simplify balances</summary><p id="simplifyGroup" class="field-hint"></p><div id="simplifiedPayments"></div><p class="field-hint">These suggested payments would settle this group. They may route money between different members. No money is moved, no payment is recorded and your expenses stay unchanged.</p></details><p class="list-note">Balances do not move money.</p></section>
         </div>
       </section>
-      <footer><p><span class="preview-dot" aria-hidden="true"></span> Local ledger samples · Shared groups use accepted accounts · No money transfers.</p><button id="aboutButton" class="text-button">About & privacy</button></footer>
+      <footer><p><span class="preview-dot" aria-hidden="true"></span> Only joined members can see shared expenses.</p><button id="aboutButton" class="text-button">About & privacy</button></footer>
     </main>
   </div>
 
@@ -165,7 +168,7 @@
     <button id="speakSharedDetail" class="button primary full" type="button">Speak in this group</button>
     <div class="shared-card-actions"><button id="addSharedExpense" class="button" type="button">Add expense</button>
     <button id="openSharedLedger" class="button" type="button">Expenses and balances</button></div>
-    <h3>Members</h3><ul id="sharedDetailMembers" class="shared-member-list"></ul>
+    <p id="sharedExample" class="field-hint"></p><h3>Members</h3><ul id="sharedDetailMembers" class="shared-member-list"></ul>
     <h3>Invited</h3><ul id="sharedDetailInvites" class="shared-member-list"></ul>
     <button id="inviteSharedPeople" class="button primary full" type="button">Invite by username</button>
     <p id="sharedDetailError" class="field-hint" role="alert"></p>
@@ -208,7 +211,7 @@
       <button id="retryProfile" class="button primary full" type="button">Try again</button>
     </section>
     <form id="profileForm">
-      <div id="profileNameRow"><label for="profileName">Your name <small>optional</small></label><input id="profileName" maxlength="60" autocomplete="name"></div>
+      <div id="profileNameRow"><label for="profileName">Name people use in voice commands <small>optional</small></label><input id="profileName" maxlength="60" autocomplete="name"></div>
       <label for="profileHandle">Username</label>
       <div class="handle-entry"><span aria-hidden="true">@</span><input id="profileHandle" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="handleHint"></div>
       <p id="handleHint" class="field-hint">3–20 lowercase letters, numbers or underscores.</p>

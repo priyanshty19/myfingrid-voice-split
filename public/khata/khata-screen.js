@@ -100,7 +100,7 @@ export function createKhataScreen({ doc, getStore, client, openDialog, today, on
     if (action.navigate === 'mode') { close(); onMode(action.mode); return; }
     if (action.save) { void save(action.request); return; }
     if (action.partyBalance && !action.quiet) showLedger(action.partyBalance);
-    if (action.collect) { close(); collect.open(action.collect); return; }
+    if (action.collect) { close(); collect.open(action.collect, action.amount); return; }
     if (action.payouts) { close(); payouts.open({ batch: action.payouts }); return; }
     if (action.preview) $('khataConfirm').focus({ preventScroll: true });
     render();

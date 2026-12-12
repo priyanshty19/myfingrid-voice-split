@@ -39,7 +39,7 @@ test('a new email passes one code flow into onboarding; username is required and
   await f.submit('emailForm'); assert.equal(f.$('codeForm').hidden, false); assert.equal(f.$('resendCode').disabled, true);
   f.$('signInCode').value = '123456'; await f.submit('codeForm');
   assert.equal(f.$('profileDialog').open, true); assert.equal(f.$('onboardingUpiRow').hidden, false); assert.equal(f.$('profileHandle').required, true);
-  assert.equal(f.$('profileNameRow').hidden, true);
+  assert.equal(f.$('profileNameRow').hidden, false);
   await f.submit('profileForm'); assert.match(f.$('profileError').textContent, /Choose a username/); assert.ok(!f.calls.includes('saveProfile'));
   f.$('profileHandle').value = 'ASHA_I'; await f.submit('profileForm'); assert.equal(f.$('profileDialog').open, false);
   assert.equal(f.context.profile.handle, 'asha_i'); assert.ok(!f.calls.some(c => Array.isArray(c) && c[0] === 'saveUpi'));
@@ -135,7 +135,9 @@ test('switching signed-in accounts clears old shared identity and ignores the pr
   const f=await fixture({signedIn:true,handle:'asha_i'});let finish,calls=0;
   f.context.profile=null;
   f.account.profile=()=>++calls===1?new Promise(resolve=>{finish=resolve;}):Promise.resolve({id:'new-profile',handle:'kabir'});
+  let cancelled=0;f.context.closeAccountWorkspace=()=>{cancelled++;};
   const old=f.context.loadProfile();f.account.identity='user_FictionalB';f.sessionChanged();
+  assert.equal(cancelled,1);
   await new Promise(resolve=>setImmediate(resolve));finish({id:'old-profile',handle:'asha_i'});await old;
   assert.equal(f.context.profile.id,'new-profile');assert.equal(f.$('accountButton').textContent,'@kabir');
 });

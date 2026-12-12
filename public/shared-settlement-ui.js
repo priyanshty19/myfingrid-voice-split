@@ -8,7 +8,7 @@ export function settlementMovements(records,groupId){
   return records.filter(r=>r.status==='confirmed').map(r=>({groupId,paidById:r.fromId,amount:r.amount,shares:[{memberId:r.toId,amount:r.amount}]}));
 }
 
-export function createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock}){
+export function createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock,onSaved}){
   let qrTurn=0,qrBox=null;
   function hideQr(){qrTurn++;qrBox?.replaceChildren();qrBox=null;}
   doc.addEventListener('visibilitychange',()=>{if(doc.hidden)hideQr();});
@@ -16,7 +16,7 @@ export function createSettlementControls({doc,client,body,status,active,button,e
     hideQr();m.payment=true;body.replaceChildren();status.textContent='';
     const payee=m.group.members.find(p=>p.id===transfer.toId);
     body.append(el('h3','Settle with @'+payee.handle));
-    const l=el('label','Amount (₹)'),input=el('input');input.inputMode='decimal';input.value=String((initialAmount??transfer.amount)/100);l.append(input);body.append(l);
+    const l=el('label','Amount (₹)'),input=el('input');input.inputMode='decimal';input.value=initialAmount===null?'':String((initialAmount??transfer.amount)/100);l.append(input);body.append(l);
     const panel=el('div');const req=()=>({groupId:m.group.id,version:m.group.version,toId:payee.id,amount:parseMoney(input.value)});
     const valid=()=>{const r=req();if(r.amount<=0||r.amount>transfer.amount)throw Error('Enter an amount within the outstanding balance.');return r;};
     let requestId=uuid(),submitted=null;
@@ -86,7 +86,12 @@ export function createSettlementControls({doc,client,body,status,active,button,e
     if(!active(m)||m.saving)return;
     lock(m,true);
     try{await client.call(cmd);if(!active(m))return;hideQr();m.payment=false;
-      await load(m);if(active(m))status.textContent=cmd.action==='reportPayment'?'Reported. Waiting for the recipient.':cmd.action==='shareQr'?'QR preference saved.':'Payment status saved.';
+      const refreshed=await load(m);
+      if(active(m)){
+        const saved=cmd.action==='reportPayment'?'Reported. Waiting for the recipient.':cmd.action==='shareQr'?'QR preference saved.':'Payment status saved.';
+        status.textContent=saved+(refreshed?'':' Latest balances could not load. Tap Retry to refresh.');
+        void onSaved?.();
+      }
     }finally{if(active(m))lock(m,false);}
   }
   function render(m,transfers){

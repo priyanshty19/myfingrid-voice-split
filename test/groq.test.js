@@ -177,3 +177,16 @@ test('Business is sent best-effort and Personal strict; a Groq refusal logs only
  for(const log of logs){assert.equal(log.provider,'400:json_validate_failed');assert.equal(log.stage,'groq');assert.ok(!JSON.stringify(log).includes('Ramesh'));}
  assert.ok(!JSON.stringify(await khata.json()).includes('json_validate_failed'));
 });
+
+test('temporary availability errors retry on the next interpretation and share in-flight probes',async()=>{
+  for(const broken of [()=>Promise.reject(new TypeError('offline')),()=>new Response('',{status:504}),()=>Response.json({})]){
+    let gets=0,posts=0;
+    const client=createInterpreter({fetcher:async(_url,options)=>{
+      if(options.method==='POST'){posts++;return Response.json({result:'fixture'});}
+      return ++gets===1?broken():Response.json({enabled:true});
+    }});
+    assert.deepEqual(await Promise.all([client.availability(),client.availability()]),[null,null]);
+    assert.equal(gets,1);assert.equal(posts,0);
+    assert.deepEqual(await client.interpret({}),{result:'fixture'});assert.equal(gets,2);assert.equal(posts,1);
+  }
+});
