@@ -32,6 +32,30 @@ begin
   if not refused then raise exception 'Stale write';end if;
   result:=public.personal_ledger_request('user_FinaleC',jsonb_build_object('action','ledger','groupId',gid));
   if jsonb_array_length(result->'expenses')<>2 or (result->'group'->>'version')::bigint<>v+1 then raise exception 'Other account missing entries';end if;
-  -- SETTLEMENT_CHECKS
+  if has_function_privilege('anon','public.personal_settlement_request(text,jsonb)','execute') or has_table_privilege('authenticated','private.personal_settlements','select') then raise exception 'Public payment grants';end if;
+  v:=v+1;
+  if (select amount from private.personal_transfer_plan(gid) where debtor=b and creditor=a) is distinct from 5000::bigint then raise exception 'Piyush owes 50';end if;
+  if (select amount from private.personal_transfer_plan(gid) where debtor=c and creditor=a) is distinct from 55000::bigint then raise exception 'Shivam owes 550';end if;
+  cmd:=jsonb_build_object('action','recipientQr','groupId',gid,'version',v,'toId',a,'amount',5000);
+  if public.personal_settlement_request('user_FinaleB',cmd)->'recipient'<>'null'::jsonb then raise exception 'Default private QR';end if;
+  perform public.profile_upi_set('user_FinaleA',(select id from public.profiles where handle='finale_a'),'fictional_ciphertext','abcdefghijklmnop',1::smallint);
+  if public.personal_settlement_request('user_FinaleB',cmd)->'recipient'<>'null'::jsonb then raise exception 'Saving UPI opted in';end if;
+  perform public.personal_settlement_request('user_FinaleA',jsonb_build_object('action','shareQr','groupId',gid,'version',v,'requestId',gen_random_uuid(),'enabled',true));
+  if public.personal_settlement_request('user_FinaleB',cmd)->'recipient'->>'handle' is distinct from 'finale_a' then raise exception 'Opted-in recipient unavailable';end if;
+  refused:=false;begin perform public.personal_settlement_request('user_FinaleA',cmd||jsonb_build_object('toId',b));exception when invalid_parameter_value then refused:=true;end;
+  if not refused then raise exception 'Unrelated QR';end if;
+  cmd:=cmd||jsonb_build_object('action','reportPayment','requestId',gen_random_uuid());
+  refused:=false;begin perform public.personal_settlement_request('user_FinaleB',cmd||jsonb_build_object('amount',5001)); exception when invalid_parameter_value then refused:=true;end;
+  if not refused then raise exception 'Overpaid';end if;
+  perform public.personal_settlement_request('user_FinaleB',cmd);perform public.personal_settlement_request('user_FinaleB',cmd);
+  if (select count(*) from private.personal_settlements where group_id=gid)<>1 or (select amount from private.personal_transfer_plan(gid) where debtor=b and creditor=a)<>5000 then raise exception 'Report changed balances or duplicated';end if;
+  cmd:=jsonb_build_object('action','answerPayment','groupId',gid,'version',v+1,'requestId',gen_random_uuid(),'paymentId',(select id from private.personal_settlements where group_id=gid),'decision','confirm');
+  refused:=false;begin perform public.personal_settlement_request('user_FinaleB',cmd);exception when insufficient_privilege then refused:=true;end;
+  if not refused then raise exception 'Debtor confirmed receipt';end if;
+  perform public.personal_settlement_request('user_FinaleA',cmd);perform public.personal_settlement_request('user_FinaleA',cmd);
+  if exists(select 1 from private.personal_transfer_plan(gid) where debtor=b) or (select amount from private.personal_transfer_plan(gid) where debtor=c and creditor=a) is distinct from 55000::bigint then raise exception 'Confirmed net mismatch';end if;
+  result:=public.personal_settlement_request('user_FinaleC',jsonb_build_object('action','ledger','groupId',gid));
+  if jsonb_array_length(result->'settlements')<>1 or result->'settlements'->0->>'status'<>'confirmed' or result::text like '%ciphertext%' then raise exception 'Client projection';end if;
+
 end $test$;
 rollback;

@@ -22,7 +22,7 @@ export function sharedVoiceCommand(text,{groups=[],invitations=[],selectedGroupI
   const response=/\b(?:accept|join|decline|reject)\b|स्वीकार|अस्वीकार|मंजूर/iu.test(words)&&/\binvit(?:e|ation)\b|निमंत्रण|आमंत्रण/iu.test(words);
   const matches=groups.filter(g=>norm.includes(fold(g.name)));
   if(/\b(?:private|device|local)\s+group\b|निजी\s+ग्रुप/iu.test(words))return null;
-  if(FINANCE.test(words)&&!create&&!response&&!invite&&(matches.length||/\bshared\s+group\b/iu.test(words)))return {kind:'unsupported',handles:[],blocked:true,issue:'Shared expenses and settlement are the next step. This command has not been saved; your words are kept.'};
+  if(FINANCE.test(words)&&!create&&!response&&!invite&&(matches.length||/\bshared\s+group\b/iu.test(words)))return {kind:'unsupported',handles:[],blocked:true,issue:'Open Expenses and balances in the intended shared group to review this command.'};
   if(!create&&!response&&!invite)return null;
   if(!create&&!response&&!selectedGroupId&&!matches.length&&!words.includes('@')&&!/\busername\b|\binvite\b|यूज़रनेम|यूजरनेम|आमंत्रित/iu.test(words))return null;
   const result={kind:response?'respond':create?'create':'invite',handles:[],name:'',groupId:null,inviteId:null,decision:null,issue:'',blocked:false,needsPeople:false};

@@ -34,6 +34,7 @@ export const LATER = [
   ['20261210170000_merchant_staff', `to_regclass('public.merchant_invites') is null`],
   ['20261211192312_shared_personal_groups', `not ${proc('personal_groups_request', 'public')}`],
   ['20261212073021_shared_expense_ledger', `not ${proc('personal_ledger_request', 'public')}`],
+  ['20261212073728_shared_settlements', `not ${proc('personal_settlement_request', 'public')}`],
 ];
 const TESTS = ['khata_rls', 'guest_ledger_history', 'profiles', 'profile_upi', 'merchant_accounts', 'merchant_staff', 'personal_groups', 'shared_finance'];
 
