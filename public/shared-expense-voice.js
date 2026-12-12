@@ -6,21 +6,24 @@ import {spokenHandles} from './shared-group-voice.js';
 export function reviewPeople(group) {
   return [...group.members, ...group.invites.map(person=>({...person,pending:true}))];
 }
-// Draft selections use profile IDs. Acceptance creates a new membership ID but keeps the person's profile ID.
-export function sharedExpenseRows(text,group,actor) {
-  const people=reviewPeople(group);
-  const aliases=new Map();
-  const escape=s=>s.replace(/[.*+?^$\{}()|[\]\\]/gu,'\\$&');
+const escape=s=>s.replace(/[.*+?^$\{}()|[\]\\]/gu,'\\$&');
+export function stripGroupIntro(text,groupName) {
   let words=String(text).trim();
-  if (group.name?.trim()) {
-    const name = escape(group.name.trim());
+  if (groupName?.trim()) {
+    const name = escape(groupName.trim());
     const english = '(?:in\\s+(?:(?:the\\s+)?group\\s+)?|for\\s+(?:the\\s+)?group\\s+)' + name;
     const hindi = name + '\\s+(?:(?:group|ग्रुप)\\s+)?(?:mein|me|में)';
     const separator = '[\\s,:;.!?।]';
     const address = new RegExp('^(?:' + english + '|' + hindi + ')(?=' + separator + '|$)' + separator + '*', 'iu');
     words = words.replace(address, '');
   }
-  words=spokenHandles(words);
+  return words;
+}
+// Draft selections use profile IDs. Acceptance creates a new membership ID but keeps the person's profile ID.
+export function sharedExpenseRows(text,group,actor) {
+  const people=reviewPeople(group);
+  const aliases=new Map();
+  let words=spokenHandles(stripGroupIntro(text,group.name));
   let prefix='Accountperson';
   while(words.toLowerCase().includes(prefix.toLowerCase()))prefix+='x';
   const token=i=>prefix+String.fromCharCode(97+i);

@@ -162,3 +162,38 @@ test('unclear audio and microphone errors reopen the selected shared expense wit
   assert.equal(f.writes.length,0);
   f.screen.dispose();
 });
+
+test('a spoken receipt checks the current recipient, exact payer and pending amount before confirmation',async()=>{
+  const group={id:G,name:'Weekend',version:3,members:[
+    {id:A,profileId:G,handle:'asha'}, {id:B,profileId:I,handle:'kabir'}
+  ],invites:[]};
+  const nodes=new Map(),writes=[];
+  function byId(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);}
+  const doc={getElementById:byId,createElement:tag=>new Element(tag),createTextNode:text=>Object.assign(new Element(),{textContent:text}),addEventListener(){}};
+  const incoming={id:I,fromId:B,toId:A,amount:5000,status:'pending'};
+  let reports=[incoming,{id:G,fromId:A,toId:B,amount:100000,status:'pending'}];
+  const ledger=createSharedLedger({doc,groups:()=>[group],getProfile:()=>({id:G}),openDialog:d=>{d.open=true;},
+    uuid:()=>crypto.randomUUID(),onSaved(){},client:{async call(cmd){
+      if(cmd.action==='ledger')return {group,expenses:[],settlements:reports};
+      writes.push(cmd);reports=reports.filter(r=>r.id!==cmd.paymentId);return {};
+    }}});
+  const elements=()=>descendants(byId('sharedLedgerBody'));
+  const confirm=()=>elements().find(e=>e.textContent==='Confirm received');
+  assert.equal(ledger.route('Asha gave me 1000 rupees.',null,true),true);
+  await tick();
+  assert.equal(byId('sharedLedgerTitle').textContent,'Review received payment · Weekend');
+  assert.ok(elements().some(e=>e.textContent==='Pending from @kabir · ₹50'));
+  const payer=elements().find(e=>e.tagName==='SELECT'),amount=elements().find(e=>e.tagName==='INPUT');
+  assert.equal(payer.value,'');assert.equal(amount.value,'1000');assert.equal(confirm().hidden,true);
+  assert.ok(elements().some(e=>e.textContent.includes('signed in as @asha')));
+  payer.value=B;payer.onchange();assert.equal(confirm().hidden,true);
+  await confirm().onclick();assert.deepEqual(writes,[]);
+  amount.value='50';amount.oninput();assert.equal(confirm().hidden,false);assert.deepEqual(writes,[]);
+  const action=confirm();await Promise.all([action.onclick(),action.onclick()]);
+  assert.equal(writes.length,1);assert.equal(writes[0].action,'answerPayment');assert.equal(writes[0].paymentId,I);assert.equal(writes[0].decision,'confirm');
+  // The group microphone also receives a receipt. A missing incoming report can't become an expense.
+  ledger.open(group,'Kabir gave me 50 rupees','expense');await tick();
+  assert.equal(byId('sharedLedgerTitle').textContent,'Review received payment · Weekend');
+  assert.equal(confirm().hidden,true);
+  assert.ok(elements().some(e=>e.textContent.includes('No payments are awaiting')));
+});

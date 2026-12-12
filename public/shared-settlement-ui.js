@@ -1,4 +1,5 @@
 import {money} from './domain.js';
+import {receiptSender} from './shared-receipt-voice.js';
 import {parseMoney} from './numbers.js';
 import {drawPaymentQr,paymentIntent} from './payment-qr.js';
 
@@ -38,6 +39,49 @@ export function createSettlementControls({doc,client,body,status,active,button,e
     },true),button('Back to balances',()=>{hideQr();m.payment=false;void load(m);}));
     body.append(el('p','Your balance updates when the recipient confirms receipt.'));
   }
+  function reviewReceipt(m,receipt){
+    m.payment=true;
+    const me=m.group.members.find(person=>person.profileId===m.owner);
+    const pending=m.settlements.filter(r=>r.status==='pending'&&r.toId===me.id);
+    const sender=receiptSender(receipt.payer,m.group.members);
+    body.append(el('p','Received by @'+me.handle));
+    const who=el('label','Paid by'),select=el('select');who.className='ledger-field';
+    const placeholder=el('option','Choose payer');placeholder.value='';select.append(placeholder);
+    for(const p of m.group.members.filter(p=>p.id!==me.id)){
+      const option=el('option','@'+p.handle);option.value=p.id;select.append(option);
+    }
+    select.value=sender&&sender.id!==me.id?sender.id:'';
+    who.append(select);body.append(who);
+    const amountLabel=el('label','Amount received (₹)'),amount=el('input');amountLabel.className='ledger-field';
+    amount.inputMode='decimal';amount.value=receipt.amount?String(receipt.amount/100):'';
+    amountLabel.append(amount);body.append(amountLabel);
+    const info=el('p');info.setAttribute('aria-live','polite');body.append(info);
+    for(const r of pending){
+      const from=m.group.members.find(p=>p.id===r.fromId);
+      body.append(el('p','Pending from @'+from.handle+' · '+money(r.amount)));
+    }
+    let command=null;
+    const confirm=button('Confirm received',async()=>{
+      if(!command||m.saving)return;
+      try{await write(m,command);}catch(err){if(active(m))status.textContent=err.message;}
+    },true);
+    body.append(confirm,button('Back to balances',()=>{m.payment=false;void load(m);}));
+    function match(){
+      command=null;confirm.hidden=true;status.textContent='';
+      if(!pending.length){info.textContent='No payments are awaiting your confirmation. The payer can report a payment from their balances.';return;}
+      if(!select.value){
+        info.textContent=sender?.id===me.id?'You’re signed in as @'+me.handle+'. Choose who paid you.':'Choose the group member who paid you.';return;
+      }
+      let paise;
+      try{paise=parseMoney(amount.value);}catch{info.textContent='Enter the amount you received.';return;}
+      const matches=pending.filter(r=>r.fromId===select.value&&r.amount===paise);
+      if(matches.length!==1){info.textContent='No single pending report matches this payer and amount. Check the details with the payer.';return;}
+      info.textContent='Confirm only if you received this payment.';
+      command={action:'answerPayment',groupId:m.group.id,version:m.group.version,paymentId:matches[0].id,decision:'confirm',requestId:uuid()};
+      confirm.hidden=false;
+    }
+    select.onchange=match;amount.oninput=match;match();
+  }
   async function write(m,cmd){
     if(!active(m)||m.saving)return;
     lock(m,true);
@@ -61,5 +105,5 @@ export function createSettlementControls({doc,client,body,status,active,button,e
     const cmd={action:'shareQr',groupId:m.group.id,version:m.group.version,enabled:!m.shareQr,requestId:uuid()};
     body.append(button(m.shareQr?'Stop sharing my payment QR':'Allow people who owe me to see my UPI ID and QR',()=>write(m,cmd).catch(err=>{if(active(m))status.textContent=err.message;})));
   }
-  return {render,pay,hideQr};
+  return {render,pay,reviewReceipt,hideQr};
 }

@@ -289,7 +289,7 @@ const speech=createVoiceSpeech(window,{
     voiceState=status;const active=RECORDING.includes(status);
     const messages={restarting:'The browser paused speech. Resuming… wait for Speak now.',starting:'Starting… Allow access if asked.',listening:'Speak now. Tap again when finished.',speech:'Hearing speech… tap again when finished.',ended:'Microphone stopped. Tap to review captured words.',processing:'Processing your words…',idle:'Tap, wait for “Speak now”, speak, then tap again.'};
     if(pageCapture.active){
-      $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent=messages[status]||messages.idle;
+      $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent=[flow?.sharedExpenseGroupName,messages[status]||messages.idle].filter(Boolean).join(' · ');
       $('addExpenseButton').disabled=status==='processing';$('addExpenseButton').setAttribute('aria-pressed',String(active));$('addExpenseButton').dataset.voice=status;
       $('pageVoiceLabel').textContent=voiceLabel(status);
     }
@@ -432,7 +432,7 @@ $('entryGroup').addEventListener('change',()=>{
   if(flow.dirty || manualDirty || flow.pending){$('entryGroup').value=flow.groupId;flow.message=prompt('finish',language);showFlow();return;}
   flow=new WorkspaceFlow({state,groups:state.groups,contextGroup:true,groupId:$('entryGroup').value,actors,requestId:flow.requestId,language,due:dueOccurrences(state)});syncForm();showFlow();
 });
-function startPersonalCapture(groupId=null){
+function startPersonalCapture(groupId=null,groupName=''){
   if(pageCapture.active||saving||aiRunner.busy||voiceState==='processing')return false;
   const ready=speech.supported;
   if(groupId&&!ready){
@@ -442,7 +442,7 @@ function startPersonalCapture(groupId=null){
   clearLiveWords();
   if(ready)micConsent=true;
   if(startEntry(undefined,null,!ready)===false)return false;
-  flow.sharedExpenseGroup=groupId;
+  flow.sharedExpenseGroup=groupId;flow.sharedExpenseGroupName=groupName;
   if(ready)pageCapture.begin();
   return startMicrophone();
 }
