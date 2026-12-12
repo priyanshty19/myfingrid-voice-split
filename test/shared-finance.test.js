@@ -40,3 +40,16 @@ test('dictation without a full stop still retains the second payer and participa
   assert.deepEqual(rows.map(row=>itemFromRow(row,group).amount),[90000,50000]);
   assert.deepEqual(rows[1].participants,group.members.slice(1).map(p=>p.profileId));
 });
+
+test('two transcribed Hindi and Hinglish bills keep their own payers and participants',()=>{
+  for(const words of [
+    'मैंने खाने के लिए ९०० रुपये दिए। सब में बराबर बाँटो। पीयूष ने मरम्मत के लिए ५०० रुपये दिए। पीयूष और शिवम के बीच बराबर बाँटो।',
+    'Maine dinner ke liye 900 rupaye diye. Sab mein barabar baanto. Piyush ne repair ke liye 500 rupaye diye. Piyush aur Shivam ke beech barabar baanto.'
+  ]){
+    const rows=sharedExpenseRows(words,group,actor);
+    const items=rows.map(row=>itemFromRow(row,group));
+    assert.deepEqual(items.map(i=>i.amount),[90000,50000]);
+    assert.deepEqual(items.map(i=>i.paidById),group.members.slice(0,2).map(m=>m.id));
+    assert.deepEqual(items.map(i=>i.participants),[group.members.map(m=>m.id),group.members.slice(1).map(m=>m.id)]);
+  }
+});

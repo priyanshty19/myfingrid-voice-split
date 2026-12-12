@@ -1238,3 +1238,9 @@ Applied the previously reviewed invitation migration in Mumbai. A signed-in desk
 A separate change adds debtor-only reports, partial amounts, recipient confirmation, cancellation/decline and opt-in amount-specific QR. Isolated Postgres checks cover ₹900 dinner, ₹500 repair, ₹50 pending and ₹50 confirmed, default-private payment details, wrong actors and repeat requests. No bank transfer or bank-confirmation claim is part of this test.
 
 The desktop also showed two joined members after a fresh page load. The settlement branch passed all 528 Node tests, syntax checks, the static build and isolated PostgreSQL 17 checks, including two overlapping submissions of the same expense batch. The measured first-time voice/manual comparison and real multilingual microphone checks are still open.
+
+### Production release and rehearsal
+
+PRs [44](https://github.com/priyanshty19/myfingrid-voice-split/pull/44) and [45](https://github.com/priyanshty19/myfingrid-voice-split/pull/45) were merged in order after their database and Docker checks passed. Both approved migrations were applied in Mumbai. Vercel marked main commit `168011bf63da49175fc2287f4a6efbde0d0cf032` Ready. In the two-account practice group, a typed two-expense command opened the editable review. Changing a repair participant recalculated both shares. Confirmation saved both entries, the ₹50 debt persisted on reload, and reporting it left the debt pending. [Rehearsal evidence](SHARED_GROUPS_VERIFICATION.md#finale-release-evidence--12-december-2026).
+
+The iPhone tester could not find expense entry inside the group details. Added a visible **Add expense** button on each joined group card and in group details. It opens the editable form immediately and offers **Speak an expense** inside the selected group. On small screens the two card actions share a row below the group name. An existing interrupted review opens with its original save request.

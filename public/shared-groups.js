@@ -22,7 +22,10 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
   function render(){
     $('sharedGroupCards').replaceChildren(...data.groups.map(group=>{
       const row=node('article','', 'shared-group-card');const info=node('div','');info.append(node('h3',group.name),node('p',`${group.members.length} joined · ${group.invites.length} invited`,'field-hint'));
-      row.append(info,button('View group',()=>openDetail(group.id)));return row;
+      const actions=node('div','','shared-card-actions');
+      if(ledger)actions.append(button('Add expense',()=>ledger.open(group,'','entry'),'button primary'));
+      actions.append(button('View group',()=>openDetail(group.id)));
+      row.append(info,actions);return row;
     }));
     $('sharedInvitations').replaceChildren(...data.invitations.map(invite=>{
       const card=node('article','','shared-invitation');card.append(node('h3',invite.groupName),node('p',`Invited by @${invite.inviterHandle}. ${invite.members.length} joined. Accepting shares access to this group.`,'field-hint'));
@@ -178,7 +181,13 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
   $('closeSharedGroup').onclick=()=>{if(!draft?.saving)$('sharedGroupDialog').close();};
   $('sharedGroupDialog').addEventListener('close',()=>{lookupTurn++;voiceTurn++;draft=null;});
   $('sharedGroupDialog').addEventListener('cancel',event=>{if(draft?.saving)event.preventDefault();});
-  if(ledger)$('openSharedLedger').onclick=()=>{const g=data.groups.find(group=>group.id===detailId);if(g){$('sharedDetailDialog').close();detailId=null;ledger.open(g);}};
+  function openDetailLedger(intent){
+    const group=data.groups.find(g=>g.id===detailId);
+    if(!group||!ledger)return;
+    $('sharedDetailDialog').close();detailId=null;ledger.open(group,'',intent);
+  }
+  $('addSharedExpense').onclick=()=>openDetailLedger('entry');
+  $('openSharedLedger').onclick=()=>openDetailLedger('ledger');
   $('sharedDetailDialog').addEventListener('close',()=>{if(!$('sharedDetailDialog').open)detailId=null;});
   $('closeSharedDetail').onclick=()=>{$('sharedDetailDialog').close();detailId=null;};
   $('inviteSharedPeople').onclick=event=>{const id=detailId;$('sharedDetailDialog').close();openInvite(id,event);};
