@@ -8,7 +8,7 @@ export function settlementMovements(records,groupId){
   return records.filter(r=>r.status==='confirmed').map(r=>({groupId,paidById:r.fromId,amount:r.amount,shares:[{memberId:r.toId,amount:r.amount}]}));
 }
 
-export function createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock}){
+export function createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock,onSaved}){
   let qrTurn=0,qrBox=null;
   function hideQr(){qrTurn++;qrBox?.replaceChildren();qrBox=null;}
   doc.addEventListener('visibilitychange',()=>{if(doc.hidden)hideQr();});
@@ -90,6 +90,7 @@ export function createSettlementControls({doc,client,body,status,active,button,e
       if(active(m)){
         const saved=cmd.action==='reportPayment'?'Reported. Waiting for the recipient.':cmd.action==='shareQr'?'QR preference saved.':'Payment status saved.';
         status.textContent=saved+(refreshed?'':' Latest balances could not load. Tap Retry to refresh.');
+        void onSaved?.();
       }
     }finally{if(active(m))lock(m,false);}
   }

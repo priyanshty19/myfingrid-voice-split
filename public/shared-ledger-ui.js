@@ -42,7 +42,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     m.review.requestId=uuid();m.review.payload=null;persist(m);
   }
   function sectionTitle(text){$('sharedLedgerTitle').textContent=text;}
-  const payments=createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock});
+  const payments=createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock,onSaved});
   function close(){payments.hideQr();if(model?.saving)return;model=null;dialog.close();}
   $('closeSharedLedger').onclick=close;
   dialog.addEventListener('cancel',event=>{if(model?.saving)event.preventDefault();});
