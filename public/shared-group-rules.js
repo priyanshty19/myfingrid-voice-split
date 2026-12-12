@@ -1,3 +1,4 @@
+import {expenseCommand} from './shared-expense-rules.js';
 import { normalizeHandle, handleProblem } from './profile-rules.js';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 export function sharedGroupName(value) {
@@ -17,6 +18,7 @@ const id=value=>typeof value==='string'&&UUID.test(value);
 const version=value=>Number.isSafeInteger(value)&&value>0;
 // Shared by the browser and endpoint; the server still validates every supplied field.
 export function sharedRequest(body) {
+  if (['ledger','saveExpenses'].includes(body?.action)) return expenseCommand(body);
   const fields=keys(body);
   if(fields==='action'&&body.action==='list')return body;
   if(fields==='action,handle'&&body.action==='lookup')return {action:'lookup',handle:exactHandle(body.handle)};

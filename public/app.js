@@ -1280,7 +1280,9 @@ $('profileDialog').addEventListener('close',()=>{
 });
 const paymentQr=createPaymentQr({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
 $('receivePayment').onclick=event=>void paymentQr.open(event);
-const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
+const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog,
+  startVoice:()=>$('addExpenseButton').click(),storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
+  allowUnqualified:text=>!flow?.expense&&document.body.dataset.groupOpen!=='true'&&!state.groups.some(group=>text.toLowerCase().includes(group.name.toLowerCase()))});
 $('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
 const accessGate=createAccessGate({doc:document,signedIn:()=>Boolean(account?.signedIn),requestSignIn:event=>void openAccount(event),onLock:()=>{
   aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();

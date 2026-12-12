@@ -33,8 +33,9 @@ export const LATER = [
   ['20261210150000_merchant_accounts', `to_regclass('public.merchant_members') is null`],
   ['20261210170000_merchant_staff', `to_regclass('public.merchant_invites') is null`],
   ['20261211192312_shared_personal_groups', `not ${proc('personal_groups_request', 'public')}`],
+  ['20261212073021_shared_expense_ledger', `not ${proc('personal_ledger_request', 'public')}`],
 ];
-const TESTS = ['khata_rls', 'guest_ledger_history', 'profiles', 'profile_upi', 'merchant_accounts', 'merchant_staff', 'personal_groups'];
+const TESTS = ['khata_rls', 'guest_ledger_history', 'profiles', 'profile_upi', 'merchant_accounts', 'merchant_staff', 'personal_groups', 'shared_finance'];
 
 // Each migration body runs through execute only when its missing condition holds, and is listed in a temp table.
 const guarded = (list, table, tag) => list.map(([name, missing], index) => {
