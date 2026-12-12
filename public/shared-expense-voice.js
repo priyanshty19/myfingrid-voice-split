@@ -9,23 +9,28 @@ export function reviewPeople(group) {
   return [...group.members, ...group.invites.map(person=>({...person,pending:true}))];
 }
 const escape=s=>s.replace(/[.*+?^$\{}()|[\]\\]/gu,'\\$&');
-export function stripGroupIntro(text,groupName) {
-  let words=String(text).trim();
-  if (groupName?.trim()) {
-    const name = escape(groupName.trim());
-    const english = '(?:in\\s+(?:(?:the\\s+)?group\\s+)?|for\\s+(?:the\\s+)?group\\s+)' + name;
-    const hindi = name + '\\s+(?:(?:group|ग्रुप)\\s+)?(?:mein|me|में)';
-    const separator = '[\\s,:;.!?।]';
-    const address = new RegExp('^(?:' + english + '|' + hindi + ')(?=' + separator + '|$)' + separator + '*', 'iu');
-    words = words.replace(address, '');
-  }
-  return words;
+function groupAddresses(text, groupName) {
+  const name=escape(groupName.trim());
+  const english='(?:in\\s+(?:(?:the\\s+)?group\\s+)?|for\\s+(?:the\\s+)?group\\s+)'+name;
+  const hindi=name+'\\s+(?:(?:group|ग्रुप)\\s+)?(?:mein|me|में)';
+  const separator='[\\s,:;.!?।]';
+  const prefix=new RegExp('^(?:'+english+'|'+hindi+')(?='+separator+'|$)'+separator+'*','iu');
+  const suffix=new RegExp('(?:,?\\s+(?:in|for)\\s+(?:the\\s+)?group\\s+)'+name+'[.!?।]*$','iu');
+  return {prefix:text.match(prefix)?.[0]||'',suffix:text.match(suffix)?.[0]||''};
 }
-// “In Trip North” addresses the full name even when the account also has a group named Trip.
-export function addressedGroups(text, groups) {
-  const matches = groups.filter(group => stripGroupIntro(text, group.name) !== text.trim());
-  const longest = Math.max(0, ...matches.map(group => group.name.length));
-  return matches.filter(group => group.name.length === longest);
+export function stripGroupIntro(text,groupName) {
+  const words=String(text).trim();
+  if(!groupName?.trim())return words;
+  const {prefix,suffix}=groupAddresses(words,groupName);
+  return words.slice(prefix.length,suffix?words.length-suffix.length:undefined).trim();
+}
+// A purpose containing a group name does not address that group. Resolve the longest
+// prefix and suffix separately so two conflicting explicit destinations stay visible.
+export function addressedGroups(text,groups) {
+  const mentions=groups.map(group=>({group,...groupAddresses(text.trim(),group.name)}));
+  const longest=position=>Math.max(0,...mentions.map(mention=>mention[position].length));
+  const prefix=longest('prefix'),suffix=longest('suffix');
+  return mentions.filter(m=>(prefix&&m.prefix.length===prefix)||(suffix&&m.suffix.length===suffix)).map(m=>m.group);
 }
 // Draft selections use profile IDs. Acceptance creates a new membership ID but keeps the person's profile ID.
 export function sharedExpenseRows(text,group,actor,mappings={}) {

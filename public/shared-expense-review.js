@@ -1,6 +1,23 @@
 import {balances, canonicalJson, money, today, validateDraft} from './domain.js';
-import {parseMoney} from './numbers.js';
+import {numericAmounts,parseMoney} from './numbers.js';
+import {prepareWords} from './auto-language.js';
+import {shownWords,sourceWords} from './hinglish.js';
 import {receiptSender} from './shared-receipt-voice.js';
+
+// Preserve exact @usernames when displaying Hindi or Hinglish while keeping the speaker's
+// spelling available for identity resolution. Presentation is scoped to the open dialog.
+export function sharedWords(raw='') {
+  const {language}=prepareWords(raw);
+  if(language==='en')return {raw,source:raw,shown:raw};
+  const parts=raw.split(/(@[a-z0-9_]+)/giu);
+  const convert=(part,format)=>part.startsWith('@')?part:part.replace(/\S(?:[\s\S]*\S)?/u,format);
+  const source=parts.map(part=>convert(part,numericAmounts)).join('');
+  const shown=source.split(/(@[a-z0-9_]+)/giu).map(part=>convert(part,text=>shownWords(text,language,text))).join('');
+  return {raw,source,shown};
+}
+export function editedSharedWords(value,representation){
+  return value===representation.shown?representation.raw:sourceWords(value,representation.source,representation.shown);
+}
 
 export const personLabel = person => (person.displayName ? person.displayName + ' · ' : '') + '@' + person.handle + (person.pending ? ' (invited)' : '');
 export const mapSplit = (split, convert) => split ? {...split, entries: split.entries.map(entry => ({...entry, memberId: convert(entry.memberId)}))} : null;

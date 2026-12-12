@@ -16,7 +16,7 @@ export function createSettlementControls({doc,client,body,status,active,button,e
     hideQr();m.payment=true;body.replaceChildren();status.textContent='';
     const payee=m.group.members.find(p=>p.id===transfer.toId);
     body.append(el('h3','Settle with @'+payee.handle));
-    const l=el('label','Amount (₹)'),input=el('input');input.inputMode='decimal';input.value=String((initialAmount??transfer.amount)/100);l.append(input);body.append(l);
+    const l=el('label','Amount (₹)'),input=el('input');input.inputMode='decimal';input.value=initialAmount===null?'':String((initialAmount??transfer.amount)/100);l.append(input);body.append(l);
     const panel=el('div');const req=()=>({groupId:m.group.id,version:m.group.version,toId:payee.id,amount:parseMoney(input.value)});
     const valid=()=>{const r=req();if(r.amount<=0||r.amount>transfer.amount)throw Error('Enter an amount within the outstanding balance.');return r;};
     let requestId=uuid(),submitted=null;

@@ -24,7 +24,7 @@ class Node {
   all(){return [this,...this.children.flatMap(child=>child.all())];}
   querySelectorAll(list){return this.all().filter(n=>list.split(',').includes(n.tagName));}
 }
-function fixture(g=group,storageMap=new Map(),others=[]){
+function fixture(g=group,storageMap=new Map(),others=[],history=[]){
   const nodes=new Map(),writes=[];
   const get=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id);};
   const doc={getElementById:get,createElement:tag=>new Node(tag),createTextNode:s=>new Node('text',s),addEventListener(){}};
@@ -32,7 +32,7 @@ function fixture(g=group,storageMap=new Map(),others=[]){
   const ledger=createSharedLedger({doc,client:{async call(command){
     if(command.action==='ledger'){
       if(failRead)throw Error('Connection lost');
-      return {group:g,expenses:[],settlements:[]};
+      return {group:g,expenses:history,settlements:[]};
     }
     writes.push(structuredClone(command));
   }},getProfile:()=>owner&&({id:owner}),groups:()=>[g,...others],openDialog:d=>{d.open=true;},uuid:()=>crypto.randomUUID(),
@@ -157,4 +157,56 @@ test('a group correction microphone preserves the original review on cancellatio
   voice.open(group.id,group.name,callbacks);const stale=captured;f.get('closeGroupVoice').onclick();
   assert.equal(back,1);voice.open(group.id,group.name,callbacks);voice.receive(stale,'late words');assert.equal(delivered,undefined);
   voice.receive(captured,'Change the second expense to 600');assert.equal(delivered,'Change the second expense to 600');assert.equal(back,1);
+});
+
+test('repayment clarification preserves a partial amount below the debt, and missing amounts require an entry',async()=>{
+  const [me,payee]=group.members;
+  const history=[{id:crypto.randomUUID(),groupId:group.id,revision:1,description:'supplies',amount:90000,
+    paidById:payee.id,participants:[me.id],shares:[{memberId:me.id,amount:90000}]}];
+  for(const [words,amount] of [['I paid Piyush 500','500'],['I repaid 400 rupees to @blue_train','400'],['Settle with Piyush','']]){
+    const f=fixture(group,new Map(),[],history);f.ledger.route(words,group.id,true);
+    f.button('Report a repayment')?.onclick();await tick();
+    assert.equal(f.writes.length,0);assert.equal(f.input('Amount (₹)').value,amount);
+    await f.button('I’ve paid').onclick();
+    if(amount)assert.equal(f.writes[0].amount,Number(amount)*100);
+    else assert.deepEqual(f.writes,[]);
+  }
+  const f=fixture();f.ledger.route('I paid Piyush 500',group.id,true);f.button('Record an expense').onclick();
+  assert.equal(f.input('Amount (₹)').value,'500');assert.equal(f.input('Paid by').value,actor);
+  await f.button('Good to go').onclick();assert.deepEqual(f.writes,[]);
+});
+test('Home group selection requires an explicit destination; a purpose mentioning another group stays a purpose',async()=>{
+  const other={...group,id:crypto.randomUUID(),name:'Road trip'};
+  const f=fixture(group,new Map(),[other]);
+  f.ledger.route('I paid 900 for road trip snacks split between everyone',null,true);
+  assert.equal(f.get('sharedLedgerTitle').textContent,'Choose a shared group');
+  f.button(group.name).onclick();assert.equal(f.input('Purpose').value,'road trip snacks');
+  assert.equal(f.get('sharedLedgerTitle').textContent,'Review expenses · Weekend');assert.equal(f.writes.length,0);
+  f.get('closeSharedLedger').onclick();
+  f.ledger.route('I paid 100 for tea, split equally between everyone in group Road trip',null,true);
+  assert.equal(f.get('sharedLedgerTitle').textContent,'Review expenses · Road trip');
+  assert.equal(f.input('Purpose').value,'tea');
+  assert.equal(f.button('Good to go').disabled,false);await f.button('Good to go').onclick();assert.equal(f.writes[0].groupId,other.id);
+  for(const words of ['In group Weekend, I paid 50 rupees in group Road trip','In group Unavailable, I paid 50 rupees']){
+    f.ledger.route(words,null,true);assert.equal(f.get('sharedLedgerTitle').textContent,'Check the shared group');assert.equal(f.writes.length,1);
+  }
+});
+test('Hindi and Hinglish review words keep digits and verified @usernames across untouched and edited transcriptions',async()=>{
+  for(const words of [
+    'Maine dinner ke liye nau sau rupaye diye, sirf @blue_train aur @green_boat mein baanto.',
+    'मैंने खाने के लिए नौ सौ रुपये दिए, सिर्फ @blue_train और @green_boat में बाँटो।'
+  ]){
+    const f=fixture();f.ledger.open(group,words,'expense');await tick();
+    f.button('Edit words').onclick();
+    const input=f.input('Words or correction');
+    assert.match(input.value,/मैंने/u);assert.match(input.value,/900/u);
+    assert.match(input.value,/@blue_train/u);assert.match(input.value,/@green_boat/u);
+    assert.ok(f.find('p',input.value));
+    f.button('Update review').onclick();assert.equal(f.input('Amount (₹)').value,'900');
+    assert.equal(f.button('Good to go').disabled,false);
+    f.button('Edit words').onclick();const editor=f.input('Words or correction');
+    editor.value=editor.value.replace('900','950');editor.oninput();f.button('Update review').onclick();
+    assert.equal(f.input('Amount (₹)').value,'950');await f.button('Good to go').onclick();
+    assert.deepEqual(f.writes[0].items[0].participants,group.members.slice(1).map(p=>p.id));
+  }
 });
