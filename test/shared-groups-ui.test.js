@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSharedGroups} from '../public/shared-groups.js';
+import {createSharedVoiceDialog} from '../public/shared-voice-dialog.js';
 import {createSharedLedger} from '../public/shared-ledger-ui.js';
 const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',G='33333333-3333-4333-8333-333333333333',I='44444444-4444-4444-8444-444444444444';
 const event={preventDefault(){}};const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -15,9 +16,10 @@ async function fixture(startVoice){
   let profile={id:A,handle:'asha'},signedIn=true,failSave=false,read={groups:[],invitations:[]},gate=null,uuid=0;
   const calls=[],writes=[],doc={getElementById:$,createElement:tag=>new Element(tag),createTextNode:text=>Object.assign(new Element(),{textContent:text}),hidden:false,addEventListener(){}};
   const screen=createSharedGroups({doc,getAccount:()=>({signedIn,sessionToken:async()=> 'fictional'}),getProfile:()=>profile,openDialog:el=>{el.open=true;},startVoice,every:()=>1,stopEvery(){},uuid:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`,
-    fetcher:async(url,options)=>{
+    allowUnqualified:()=>true, fetcher:async(url,options)=>{
       const body=options.body?JSON.parse(options.body):{action:'list'};calls.push(body);
       if(body.action==='list')return Response.json(read);
+      if(body.action==='ledger')return Response.json({group:read.groups.find(g=>g.id===body.groupId),expenses:[],settlements:[]});
       if(body.action==='lookup'){if(gate)return gate();return Response.json({person:body.handle==='kabir'?{id:B,handle:'kabir',displayName:'Kabir Das'}:null});}
       writes.push(body);if(failSave)return Response.json({error:'offline'},{status:502});return Response.json({groupId:G});
     }});
@@ -196,4 +198,66 @@ test('a spoken receipt checks the current recipient, exact payer and pending amo
   assert.equal(byId('sharedLedgerTitle').textContent,'Review received payment · Weekend');
   assert.equal(confirm().hidden,true);
   assert.ok(elements().some(e=>e.textContent.includes('No payments are awaiting')));
+});
+
+test('group detail, microphone, typing, expense review and invitations retain the originating group',async()=>{
+  let voice,ticket;
+  const f=await fixture((id,name)=>voice.open(id,name));
+  const group={id:G,name:'Practice',version:1,members:[{id:A,profileId:A,handle:'asha'}],invites:[]};
+  const other={...group,id:I,name:'Tennis'};
+  f.setRead({groups:[other,group],invitations:[]});await f.screen.refresh();
+  const speak=()=>f.$('speakSharedDetail').onclick();
+  const type=text=>{f.$('groupVoiceCommand').value=text;f.$('groupVoiceForm').onsubmit(event);};
+  voice=createSharedVoiceDialog({doc:{getElementById:f.$},openDialog:d=>{d.open=true;},language:()=>'en',getOwner:()=>A,
+    speech:{supported:true,start(lang,t){ticket=t;},finish(){voice.receive(ticket,'I paid 100 rupees for Tennis',null);},stop(){}},
+    review:f.screen.reviewRecording,returnToGroup:f.screen.openDetail});
+  f.screen.openDetail(G);speak();
+  assert.equal(f.$('groupVoiceTitle').textContent,'Practice');
+  assert.equal(f.$('sharedDetailDialog').open,true);
+  voice.state('listening','Speak now');f.$('stopGroupVoice').onclick();
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Review expenses · Practice');
+  assert.equal(f.$('sharedVoiceDialog').open,false);
+  f.$('closeSharedLedger').onclick();
+  f.$('openSharedLedger').onclick();await tick();
+  const balanceMic=descendants(f.$('sharedLedgerBody')).find(el=>el.textContent==='Speak an expense or payment');
+  balanceMic.onclick();assert.equal(f.$('groupVoiceTitle').textContent,'Practice');
+  voice.error('Microphone permission denied');type('Show balances');await tick();
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Practice');
+  assert.equal(f.calls.filter(c=>c.action==='ledger').at(-1).groupId,G);
+  f.$('closeSharedLedger').onclick();speak();
+  f.$('typeGroupVoice').onclick();type('Invite @kabir');await tick();
+  assert.equal(f.$('sharedGroupTitle').textContent,'Invite people · Practice');
+  assert.equal(f.$('sharedTargetRow').hidden,true);
+  assert.equal(f.$('sharedTarget').value,G);
+  f.$('sharedVoiceWords').value='Invite @kabir to this group';f.$('sharedVoiceForm').onsubmit(event);await tick();
+  assert.equal(f.$('sharedTarget').value,G);
+  assert.equal(f.$('sharedTargetRow').hidden,true);
+  f.$('closeSharedGroup').onclick();
+  speak();const stale=ticket;f.$('closeGroupVoice').onclick();
+  f.$('closeSharedDetail').onclick();f.screen.openDetail(I);speak();
+  assert.equal(voice.receive(stale,'I paid 100',null),true);
+  assert.equal(f.$('groupVoiceTitle').textContent,'Tennis');
+  assert.equal(f.$('sharedVoiceDialog').open,true);
+  voice.receive(ticket,'Asha gave me 1000 rupees.',null);await tick();
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Review received payment · Tennis');
+  f.$('closeSharedLedger').onclick();f.$('closeSharedDetail').onclick();
+  f.screen.offerVoice('I paid 100 rupees for tea');
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Choose a shared group');
+  assert.equal(f.writes.length,0);
+  f.screen.dispose();
+});
+
+test('a removed group or an explicit conflicting destination never redirects a scoped recording',async()=>{
+  const f=await fixture(()=>{});
+  const group={id:G,name:'Trip',version:1,members:[{id:A,profileId:A,handle:'asha'}],invites:[]};
+  f.setRead({groups:[group,{...group,id:I,name:'Trip North'}],invitations:[]});await f.screen.refresh();
+  f.screen.reviewRecording(G,{text:'In Trip North, I paid 100 for tea'});
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Add expense · Trip');
+  assert.match(f.$('sharedLedgerStatus').textContent,/open that group/);
+  f.$('closeSharedLedger').onclick();
+  f.setRead({groups:[{...group,id:I}],invitations:[]});await f.screen.refresh();
+  f.screen.reviewRecording(G,{text:'I paid 100 for tea'});
+  assert.equal(f.$('sharedLedgerDialog').open,false);
+  assert.match(f.$('sharedGroupsStatus').textContent,/check access/);
+  assert.equal(f.writes.length,0);f.screen.dispose();
 });

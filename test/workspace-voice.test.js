@@ -123,3 +123,13 @@ test('a missing comma before the last and asks about an unfamiliar full-name bou
   const full=fixture();full.submit('create a group party with Alex Kim and Sam');assert.equal(full.phase,'clarification');full.choose('keep-member-names');assert.deepEqual(full.operation.memberNames,['Alex Kim','Sam']);assert.equal(full.phase,'preview');
   const explicit=fixture();explicit.submit('create a group party with Alex Kim, Sam');assert.equal(explicit.phase,'preview');assert.deepEqual(explicit.operation.memberNames,['Alex Kim','Sam']);
 });
+
+test('a recording inside a private group treats “in cash” as part of the expense',()=>{
+  const f=fixture(seedState(),{contextGroup:true,actors:new Map([['flat','priya']])});
+  f.submit('I paid 100 rupees for tea in cash');
+  assert.equal(f.groupId,'flat');
+  assert.notEqual(f.phase,'group');assert.notEqual(f.mode,'target');
+  const g=fixture(seedState(),{contextGroup:true});
+  g.submit('Add Neha to this group');
+  assert.equal(g.operation?.groupId,'flat');
+});

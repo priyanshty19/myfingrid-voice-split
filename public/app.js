@@ -1,3 +1,4 @@
+import { createSharedVoiceDialog } from './shared-voice-dialog.js';
 import { createSharedGroups } from './shared-groups.js';
 import { balances, simplifyBalances, money, today, validateDraft, commitDraft, commitGroup, commitMembers, seedState } from './domain.js';
 import { sealChain, restartChain, verifyChain, deviceSigner } from './ledger-chain.js';
@@ -244,9 +245,13 @@ const aiRunner=createAIRunner({client:aiClient,currentFlow:()=>flow,onAction:han
   onBusy(active){if(!flow)return;showFlow();if(active)$('assistantText').textContent='Understanding your words…';else if(flow.phase==='preview')$(flow.batch?'confirmBatch':'confirmExpense').focus({preventScroll:true});}
 });
 void aiClient.enabled().then(enabled=>{$('aiAvailability').textContent=enabled?'Groq interpretation configured. Words and relevant group/member names are sent for interpretation.':'Groq key not set. Rule-based and manual entry remain available.';});
+function offerWorkspaceVoice(text){
+  // A private group has its own membership and cannot hand its command to a shared ledger.
+  return !flow?.contextGroup&&!flow?.expense&&sharedGroups.offerVoice(text);
+}
 function receiveWords(text,confidence,ticket,captureNotice=''){
   if(!flow||ticket?.generation!==flow.generation)return;
-  if(sharedGroups.offerVoice(text)){aiRunner.cancel();speech.stop();$('expenseDialog').close();return;}
+  if(offerWorkspaceVoice(text)){aiRunner.cancel();speech.stop();$('expenseDialog').close();return;}
   flow.captureNotice=captureNotice;flow.wordsChanged=false;const heard=text;text=prepareTranscript(text,true);showWords(text,heard);heardHindi=showHindi('transcriptHindi',heard);const captured=flow;void aiRunner.run(captured,text,ticket,{uncertain:!Number.isFinite(confidence)||confidence===null||confidence<.65,fallback:()=>handle(captured.receiveSpeech(text,confidence,ticket))});
 }
 function speechError(message){$('voiceStatus').textContent=message;$('voiceStatus').dataset.state='error';if(flow){flow.message=prompt('speechError',language);showFlow();}}
@@ -258,11 +263,7 @@ const pageCapture=createCaptureReview({
     // Business words go to the Khata dialog, which checks its own listening ticket.
     if(appMode==='khata'){if(result.error)khata.error(result.error);else hearKhata(result.text,null,result.ticket,result.captureNotice);return;}
     if(!flow||result.ticket&&result.ticket.generation!==flow.generation)return;
-    if(flow.sharedExpenseGroup){
-      sharedGroups.reviewRecording(flow.sharedExpenseGroup,result);
-      speech.stop();flow.close();flow=null;return;
-    }
-    if(!result.error&&sharedGroups.offerVoice(result.text)){speech.stop();flow?.close();flow=null;return;}
+    if(!result.error&&offerWorkspaceVoice(result.text)){speech.stop();flow?.close();flow=null;return;}
     openDialog($('expenseDialog'));
     if(result.error)speechError(result.error);else receiveWords(result.text,null,result.ticket,result.captureNotice);
     $('transcriptDetails').open=true;
@@ -274,12 +275,13 @@ const RECORDING=['starting','listening','speech','ended','restarting'];let voice
 // One tap opens the microphone and the button turns red at once; the status line below still says when to speak.
 const voiceLabel=status=>status==='processing'?'Processing…':status==='ended'?'Tap to review':RECORDING.includes(status)?'Listening… (tap to stop)':'Tap to speak';
 // Known people for the best-of-three pick: khata customers and vendors in Business mode, group members otherwise.
-const hearingNames=()=>appMode==='khata'||khata.isOpen?((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases)):[...state.groups.flatMap(g=>g.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name))),...sharedGroups.hearingNames()];
+const hearingNames=()=>groupVoice.groupId?sharedGroups.hearingNames(groupVoice.groupId):appMode==='khata'||khata.isOpen?((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases)):[...state.groups.flatMap(g=>g.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name))),...sharedGroups.hearingNames()];
 const speech=createVoiceSpeech(window,{
   choose:candidates=>bestHearing(candidates,hearingNames()),
-  onText(text,confidence,ticket,metadata){const captureNotice=metadata?.notice;if(pageCapture.receive({text,confidence,ticket,captureNotice}))return;if(khata.isOpen)hearKhata(text,confidence,ticket,captureNotice);else receiveWords(text,confidence,ticket,captureNotice);},
+  onText(text,confidence,ticket,metadata){const captureNotice=metadata?.notice;if(groupVoice.receive(ticket,text,captureNotice))return;if(pageCapture.receive({text,confidence,ticket,captureNotice}))return;if(khata.isOpen)hearKhata(text,confidence,ticket,captureNotice);else receiveWords(text,confidence,ticket,captureNotice);},
   // Live words while recording: beside the page button, in the open dialog, or in the Khata dialog. Shown only; never read until the second tap.
   onPreview(text,ticket){
+    if(ticket?.sharedVoice)return;
     const words=prepareWords(text,{spoken:true,fallback:language}),shown=shownWords(words.text,words.language,text);
     if(pageCapture.active){$('pageVoiceWords').hidden=false;$('pageVoiceText').textContent=shown;$('pageVoiceText').lang=inHindi(words.language)?'hi':'en';showHindi('pageVoiceHindi',text,words.language);}
     if(khata.isOpen){khata.interim(shown,ticket);return;}
@@ -288,8 +290,9 @@ const speech=createVoiceSpeech(window,{
   onState(status){
     voiceState=status;const active=RECORDING.includes(status);
     const messages={restarting:'The browser paused speech. Resuming… wait for Speak now.',starting:'Starting… Allow access if asked.',listening:'Speak now. Tap again when finished.',speech:'Hearing speech… tap again when finished.',ended:'Microphone stopped. Tap to review captured words.',processing:'Processing your words…',idle:'Tap, wait for “Speak now”, speak, then tap again.'};
+    if(groupVoice.groupId){groupVoice.state(status,messages[status]||messages.idle);return;}
     if(pageCapture.active){
-      $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent=[flow?.sharedExpenseGroupName,messages[status]||messages.idle].filter(Boolean).join(' · ');
+      $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent=messages[status]||messages.idle;
       $('addExpenseButton').disabled=status==='processing';$('addExpenseButton').setAttribute('aria-pressed',String(active));$('addExpenseButton').dataset.voice=status;
       $('pageVoiceLabel').textContent=voiceLabel(status);
     }
@@ -300,7 +303,7 @@ const speech=createVoiceSpeech(window,{
     $('startVoice').setAttribute('aria-pressed',String(active));$('startVoice').dataset.voice=status;$('holdVoiceLabel').textContent=voiceLabel(status);
     $('transcript').readOnly=active||status==='processing';$('useTranscript').disabled=active||status==='processing'||saving;
   },
-  onError(message){if(pageCapture.receive({error:message}))return;if(khata.isOpen)khata.error(message);else speechError(message);}
+  onError(message){if(groupVoice.error(message))return;if(pageCapture.receive({error:message}))return;if(khata.isOpen)khata.error(message);else speechError(message);}
 }, {getToken:async()=>{if(cloudReady)await cloudReady;return cloud?.getAccessToken?.()||null;}});
 function prepareTranscript(text,spoken=false){
   const words=prepareWords(text,{spoken,fallback:language});
@@ -432,17 +435,17 @@ $('entryGroup').addEventListener('change',()=>{
   if(flow.dirty || manualDirty || flow.pending){$('entryGroup').value=flow.groupId;flow.message=prompt('finish',language);showFlow();return;}
   flow=new WorkspaceFlow({state,groups:state.groups,contextGroup:true,groupId:$('entryGroup').value,actors,requestId:flow.requestId,language,due:dueOccurrences(state)});syncForm();showFlow();
 });
-function startPersonalCapture(groupId=null,groupName=''){
+const groupVoice=createSharedVoiceDialog({doc:document,openDialog,speech,language:()=>language,
+  getOwner:()=>account?.signedIn?profile?.id:null,
+  review:(id,result)=>sharedGroups.reviewRecording(id,result),
+  returnToGroup:id=>sharedGroups.openDetail(id)
+});
+function startPersonalCapture(){
   if(pageCapture.active||saving||aiRunner.busy||voiceState==='processing')return false;
   const ready=speech.supported;
-  if(groupId&&!ready){
-    sharedGroups.reviewRecording(groupId,{error:'Voice recording is unavailable in this browser.'});
-    return false;
-  }
   clearLiveWords();
   if(ready)micConsent=true;
   if(startEntry(undefined,null,!ready)===false)return false;
-  flow.sharedExpenseGroup=groupId;flow.sharedExpenseGroupName=groupName;
   if(ready)pageCapture.begin();
   return startMicrophone();
 }
@@ -468,7 +471,7 @@ $('transcriptForm').onsubmit=event=>{
   event.preventDefault();if(aiRunner.busy)return;speech.stop();flow.invalidate();
   if(manualDirty){flow.message=prompt('finish',language);showFlow();return;}
   const rawWords=transcriptText();
-  if(sharedGroups.offerVoice(rawWords)){aiRunner.cancel();$('expenseDialog').close();return;}
+  if(offerWorkspaceVoice(rawWords)){aiRunner.cancel();$('expenseDialog').close();return;}
   const text=prepareTranscript(rawWords);showWords(text);
   if(flow.pending&&text===flow.pending.text){handle(flow.submitTranscript(text));return;}
   if(flow.pending?.before){const {actors,revision,generation}=flow;Object.assign(flow,flow.pending.before);flow.actors=actors;flow.language=language;flow.revision=revision+1;flow.generation=generation+1;flow.pending=null;}
@@ -1069,7 +1072,7 @@ async function saveWorkspace(operation){
   }catch(error){submittedFlow.failed(error.message);}
   finally{saving=false;if(flow)showFlow();}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.invalidate();khata.invalidate();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){groupVoice.close();aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.invalidate();khata.invalidate();}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&pageCapture.active){event.preventDefault();pageCapture.cancel();}});
 
 $('manualExpense').onclick=()=>{if(!flow||saving||flow.dirty||flow.pending)return;speech.stop();flow.invalidate();flow.mode='expense';flow.phase='entry';manualDirty=true;flow.message=prompt('entry',language);showFlow();$('manualDetails').open=true;$('description').focus();};
@@ -1295,11 +1298,11 @@ $('profileDialog').addEventListener('close',()=>{
 const paymentQr=createPaymentQr({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
 $('receivePayment').onclick=event=>void paymentQr.open(event);
 const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog,
-  startVoice:startPersonalCapture,storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
+  startVoice:(id,name)=>groupVoice.open(id,name),storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
   allowUnqualified:text=>!flow?.expense&&document.body.dataset.groupOpen!=='true'&&!state.groups.some(group=>text.toLowerCase().includes(group.name.toLowerCase()))});
 $('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
 const accessGate=createAccessGate({doc:document,signedIn:()=>Boolean(account?.signedIn),requestSignIn:event=>void openAccount(event),onLock:()=>{
-  aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
+  groupVoice.close();aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
   for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='signInDialog')dialog.close();
 }});
 void startAccount();

@@ -48,17 +48,18 @@ export function sharedVoiceCommand(text,{groups=[],invitations=[],selectedGroupI
     if(!result.name)result.issue='What should the shared group be called?';
   }else{
     const selected=groups.find(g=>g.id===selectedGroupId);
-    if(matches.length>1)result.issue='Choose one shared group for these invitations.';
+    if(selected)result.groupId=selected.id;
+    else if(matches.length>1)result.issue='Choose one shared group for these invitations.';
     else if(matches.length===1)result.groupId=matches[0].id;
-    else if(selected)result.groupId=selected.id;
+    else if(groups.length===1)result.groupId=groups[0].id;
     else result.issue='Choose the shared group to invite people to.';
   }
   if(!result.handles.length&&(invite||/\bwith\b|\bincluding\b|\bmembers\b|के साथ/iu.test(words))){result.needsPeople=true;result.issue ||= 'Enter the exact @usernames of the people to invite. Names alone do not link accounts.';}
   // Account commands must be fully explained by their group, exact handles and command words.
   // An extra unhandled name keeps the whole review blocked instead of silently dropping that person.
   let residue=fold(spokenHandles(words)).replace(/@\s*[a-z0-9]+(?:\s*_\s*[a-z0-9]+)*/giu,'');
-  for(const name of [result.name,...groups.map(group=>group.name)].filter(Boolean).sort((a,b)=>b.length-a.length))residue=residue.replaceAll(fold(name),'');
-  residue=residue.replace(/\b(?:i|want|would|like|to|a|the|please|create|make|start|new|naya|group|named|called|name|invite|with|including|add|members|people|and|aur|them|mein|me|ko|karo|kar|do|banao|bana|banado|banana|naam|ka)\b|कृपया|नया|ग्रुप|नाम|का|से|बनाओ|बना दो|बनाना|के साथ|में|और|को|जोड़ो|जोड़ो|शामिल|आमंत्रित|सदस्यों|सदस्य|करो/giu,'').replace(/[\s,.;:&!।]+/gu,'');
+  for(const name of [result.name,...(selectedGroupId&&result.kind==='invite'?groups.filter(group=>group.id===selectedGroupId):groups).map(group=>group.name)].filter(Boolean).sort((a,b)=>b.length-a.length))residue=residue.replaceAll(fold(name),'');
+  residue=residue.replace(/\b(?:i|want|would|like|to|a|the|this|please|create|make|start|new|naya|group|named|called|name|invite|with|including|add|members|people|and|aur|them|mein|me|ko|karo|kar|do|banao|bana|banado|banana|naam|ka)\b|कृपया|नया|ग्रुप|नाम|का|से|बनाओ|बना दो|बनाना|के साथ|में|और|को|जोड़ो|जोड़ो|शामिल|आमंत्रित|सदस्यों|सदस्य|करो/giu,'').replace(/[\s,.;:&!।]+/gu,'');
   if(result.handles.length&&residue){result.blocked=true;result.issue='Some words could not be matched to the group or exact @usernames. Edit your words so everyone to invite is explicit.';}
   return result;
 }

@@ -186,7 +186,7 @@ export class WorkspaceFlow extends VoiceFlow {
       return this.updateAction(value.groupName||(explicit.kind==='group'?explicit.name:''),value.memberNames);
     }
     const explicit=value.groupName?this.findGroup(value.groupName):null;
-    const group=explicit&&(this.contextGroup&&explicit.id===this.groupId||mentionedGroups(text,this.groups).some(g=>g.id===explicit.id))?explicit:this.contextGroup?this.group:null;
+    const group=this.contextGroup?this.group:explicit&&mentionedGroups(text,this.groups).some(g=>g.id===explicit.id)?explicit:null;
     if(value.kind==='add_members'){
       const intent={kind:'members',names:value.memberNames};return group?this.routeTo(intent,group):this.askGroup(intent);
     }
@@ -463,7 +463,7 @@ export class WorkspaceFlow extends VoiceFlow {
         const parsed=begin(text,this.groupId,this.groups,this.requestId,this.expense,null,this.language);
         if(parsed.field!=='identity'){this.phase='entry';return this.parse(text);}
       }
-      return super.submit(text,ticket,skipGroup);
+      return super.submit(text,ticket,skipGroup||this.contextGroup);
     }
     if(isConfirm(text)||Object.values(confirmations).some(regex=>regex.test(clean(text)))){
       if(this.operation&&confirmations[this.mode]?.test(clean(text))&&this.phase==='preview'&&ticket.phase==='preview'&&ticket.revision===this.revision){this.phase='saving';return {saveWorkspace:true,operation:structuredClone(this.operation)};}
@@ -522,11 +522,11 @@ export class WorkspaceFlow extends VoiceFlow {
     const explicitGroup=this.findGroup(intent.target||text);
     if(['members','open','simplify'].includes(intent.kind)){
       if(explicitGroup)return this.routeTo(intent,explicitGroup);
-      if(this.contextGroup&&intent.kind==='simplify')return this.routeTo(intent,this.group);
+      if(this.contextGroup&&(intent.kind==='simplify'||/^(?:this|this group|the group|current group)$/iu.test(intent.target)))return this.routeTo(intent,this.group);
       return this.askGroup(intent);
     }
     if(!explicitGroup&&!this.contextGroup)return this.askGroup({kind:'expense',text});
-    const group=explicitGroup||this.group;
+    const group=this.contextGroup?this.group:explicitGroup;
     this.mode='expense';this.groupId=group.id;this.actorId=this.actors.get(group.id)||null;this.phase=this.actorId?'entry':'identity';
     const identity=text.match(/(?:^|[.!।,]\s*)(?:I am|I'm|adding as|main|मैं)\s+([^.!।]+)[.!।]\s*(.+)$/iu);
     if(identity){const matches=matchMember(identity[1].replace(/\s+(?:hoon|hun|हूँ|हूं)$/iu,''),group);if(matches.length===1){this.selectIdentity(matches[0].id,true);return super.submit(identity[2]);}}
