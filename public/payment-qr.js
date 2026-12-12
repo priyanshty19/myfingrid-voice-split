@@ -12,6 +12,15 @@ export function paymentIntent(upiId, name, amountText = '') {
   return { upi: `upi://pay?${params}`, google: `gpay://upi/pay?${params}`, id, amount };
 }
 
+export function drawPaymentQr(doc,svg,uri,qrcode){
+  const qr = qrcode(0, 'M'); qr.addData(uri); qr.make();
+  const size = qr.getModuleCount(), quiet = 4;
+  let d = '';
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (qr.isDark(y, x)) d += `M${x + quiet},${y + quiet}h1v1h-1z`;
+  const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d);
+  svg.setAttribute('viewBox', `0 0 ${size + quiet * 2} ${size + quiet * 2}`); svg.replaceChildren(path);
+}
+
 // Owner-only QR: reveal on an explicit tap; keep the ID in memory and erase it on close/sign-out/hiding.
 export function createPaymentQr({ doc, getAccount, getProfile, openDialog, loadQr = () => import('./vendor/qrcode.js'), isIOS = /iPad|iPhone|iPod/u.test(globalThis.navigator?.userAgent || '') }) {
   const $ = id => doc.getElementById(id);
@@ -30,12 +39,7 @@ export function createPaymentQr({ doc, getAccount, getProfile, openDialog, loadQ
       const payment = paymentIntent(owner.id, owner.name, $('paymentQrAmount').value);
       const { default: qrcode } = await loadQr();
       if (ticket !== generation || !getAccount()?.signedIn || getProfile()?.id !== owner.profileId || !$('paymentQrDialog').open) return;
-      const qr = qrcode(0, 'M'); qr.addData(payment.upi); qr.make();
-      const size = qr.getModuleCount(), quiet = 4;
-      let d = '';
-      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (qr.isDark(y, x)) d += `M${x + quiet},${y + quiet}h1v1h-1z`;
-      const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d);
-      $('paymentQrSvg').setAttribute('viewBox', `0 0 ${size + quiet * 2} ${size + quiet * 2}`); $('paymentQrSvg').replaceChildren(path);
+      drawPaymentQr(doc,$('paymentQrSvg'),payment.upi,qrcode);
       $('paymentQrPayee').textContent = payment.id;
       $('paymentQrTotal').textContent = payment.amount === null ? 'Payer enters the amount' : money(payment.amount);
       $('paymentQrAny').href = payment.upi; $('paymentQrGoogle').href = payment.google; $('paymentQrGoogle').hidden = !isIOS;

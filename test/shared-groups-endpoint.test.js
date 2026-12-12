@@ -42,3 +42,17 @@ test('known storage failures are safe, actionable and do not expose SQL or priva
     const response=await handlePersonalGroups(request(),options(db));assert.equal(response.status,status);assert.ok(!(await response.text()).includes('private SQL'));
   }
 });
+test('an eligible QR lookup returns only recipient payment details and excludes them from diagnostics',async()=>{
+  const {sealUpi}=await import('../lib/upi-crypto.js'),key=Buffer.alloc(32,7);
+  const recipient={id:P,handle:'fictional',...sealUpi('fictional@demo',P,key)};
+  const action={action:'recipientQr',groupId:R,version:1,toId:P,amount:5000},logs=[];
+  const db={personalGroups:async()=>({recipient})};
+  const opts={...options(db),env:{...env,UPI_ENCRYPTION_KEY:key.toString('base64')},logger:event=>logs.push(event)};
+  const response=await handlePersonalGroups(request(action),opts);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await response.json(),{recipient:{handle:'fictional',upiId:'fictional@demo'}});
+  assert.ok(!JSON.stringify(logs).includes('fictional@demo'));
+  recipient.id=R;
+  assert.deepEqual(await (await handlePersonalGroups(request(action),opts)).json(),{recipient:null});
+  assert.equal((await handlePersonalGroups(request({...action,amount:-1}),opts)).status,400);
+});

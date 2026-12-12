@@ -10,7 +10,10 @@ export function reviewPeople(group) {
 export function sharedExpenseRows(text,group,actor) {
   const people=reviewPeople(group);
   const aliases=new Map();
-  const token=i=>'Accountperson'+String.fromCharCode(97+i);
+  let words=spokenHandles(String(text));
+  let prefix='Accountperson';
+  while(words.toLowerCase().includes(prefix.toLowerCase()))prefix+='x';
+  const token=i=>prefix+String.fromCharCode(97+i);
   const members=people.map((p,i)=>{
     for(const alias of [p.displayName,p.handle,'@'+p.handle,toDevanagari(p.displayName||p.handle)]) {
       if(!alias)continue;
@@ -21,7 +24,6 @@ export function sharedExpenseRows(text,group,actor) {
     return {id:p.profileId,name:token(i)};
   });
   const escape=s=>s.replace(/[.*+?^$\{}()|[\]\\]/gu,'\\$&');
-  let words=spokenHandles(String(text));
   if(people.length) {
     const names=[...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|');
     words=words.replace(new RegExp('(?<![@\\p{L}\\p{M}\\d_])(?:'+names+')(?![\\p{L}\\p{M}\\d_])','giu'),name=>{
@@ -31,7 +33,9 @@ export function sharedExpenseRows(text,group,actor) {
   }
   const payer='(?:[\\p{L}\\p{M}@_0-9]+(?:\\s+[\\p{L}\\p{M}]+){0,2}\\s+(?:paid|spent|ne\\b|ने(?=\\s))|maine\\b|मैंने)';
   const boundary=new RegExp('(?:[.!?।;]\\s*|,?\\s+(?:and(?: then)?|then|aur|और|फिर)\\s+)(?='+payer+')','giu');
-  const chunks=words.split(boundary).map(s=>s.trim()).filter(Boolean);
+  // Speech recognition can omit both the pause and the conjunction between two bills.
+  const nextPayer=new RegExp('\\s+(?=(?:'+prefix+'[a-t]|I)\\s+(?:paid|spent|ne\\b|ने(?=\\s)))','giu');
+  const chunks=words.split(boundary).flatMap(clause=>clause.split(nextPayer)).map(s=>s.trim()).filter(Boolean);
   return (chunks.length?chunks:['']).map(chunk=>{
     // A stated head count must agree with the reviewed roster before "all" can select it.
     const count=chunk.match(/\ball\s+(two|three|four|five|\d+)\s+of\s+us\b/iu);
@@ -40,7 +44,7 @@ export function sharedExpenseRows(text,group,actor) {
     const normalized=mismatch?chunk:chunk.replace(/\bsplit\s+(?:it\s+|that\s+)?(?:equally\s+)?(?:across|among|between)\s+all\s+(?:(?:two|three|four|five|\d+)\s+)?of\s+us\b/giu,'split equally between everyone');
     const session=begin(normalized,group.id,[{...group,members}],'review',null,actor);
     const d=session.draft;
-    const labels=value=>String(value||'').replace(/Accountperson([a-t])/giu,(_,letter)=>'@'+people[letter.toLowerCase().charCodeAt(0)-97]?.handle);
+    const labels=value=>String(value||'').replace(new RegExp(prefix+'([a-t])','giu'),(_,letter)=>'@'+people[letter.toLowerCase().charCodeAt(0)-97]?.handle);
     return {description:labels(d.description), amountText:d.amount==null?'':String(d.amount/100),date:d.needsDate?'':d.date||today(),
       payer:d.paidById||'',participants:mismatch?[]:d.participants||[],split:d.split||null,
       mustReview:Boolean(!session.ready && (session.field==='repair' || session.field==='method' && !/\bsplit (?:that |it )?between\b/iu.test(chunk))),

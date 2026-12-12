@@ -1232,3 +1232,9 @@ The owner approved the receipt-scan plan (S1–S4) on 10 December. S1 is the mat
 ## 12 December 2026 · Finale shared expenses
 
 Applied the previously reviewed invitation migration in Mumbai. A signed-in desktop account found the exact iPhone account and sent an invitation. The iPhone tester accepted, reloaded and reported two joined members; the database confirmed both memberships. Shared expense release adds batched editable reviews, exact paise, pending-invite drafts, cross-account reads and versioned corrections. Device microphone accuracy is a separate live check.
+
+### Recipient-confirmed settlement
+
+A separate change adds debtor-only reports, partial amounts, recipient confirmation, cancellation/decline and opt-in amount-specific QR. Isolated Postgres checks cover ₹900 dinner, ₹500 repair, ₹50 pending and ₹50 confirmed, default-private payment details, wrong actors and repeat requests. No bank transfer or bank-confirmation claim is part of this test.
+
+The desktop also showed two joined members after a fresh page load. The settlement branch passed all 528 Node tests, syntax checks, the static build and isolated PostgreSQL 17 checks, including two overlapping submissions of the same expense batch. The measured first-time voice/manual comparison and real multilingual microphone checks are still open.

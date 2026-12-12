@@ -35,3 +35,8 @@ test('a pending invite stays a draft and remaps after acceptance; ambiguous or w
   assert.equal(sharedExpenseRows('Rahul paid ₹10 for tea split equally between everyone',same,actor)[0].payer,'');
 });
 
+test('dictation without a full stop still retains the second payer and participant subset',()=>{
+  const rows=sharedExpenseRows(story.replace('us. Piyush','us Piyush'),group,actor);
+  assert.deepEqual(rows.map(row=>itemFromRow(row,group).amount),[90000,50000]);
+  assert.deepEqual(rows[1].participants,group.members.slice(1).map(p=>p.profileId));
+});

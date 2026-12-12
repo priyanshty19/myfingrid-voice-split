@@ -7,6 +7,8 @@
 
 - Latest owner request (12 December 2026): implement account-owned Personal shared groups and exact @username invitations first, including voice review, tests and a PR. This supersedes the no-shared-Personal scope only for group membership. Active members may invite; recipients must explicitly accept before access. Keep Clerk profile UUID links, actor checks, private server RPCs, request/version safeguards and guest-ledger separation. This phase does not add shared expenses, settlement, third-party QR sharing or automatic legacy migration. The server-only service key may also call `/api/personal-groups` after Clerk verification. Prepare the migration and owner SQL; do not apply to production or merge/deploy this PR without the owner’s go-ahead.
 
+- The finale expands Personal groups to shared expense batches, member balances and recipient-confirmed settlements. Resolve “I” to the signed-in profile, keep pending participants in review, derive exact shares on the server, and save only after Good to go. A payment report affects balances once its recipient confirms receipt. An eligible debtor can request their recipient’s amount-specific QR only after the recipient opts in. Follow the existing owner-approval process for production migrations and releases.
+
 ## Scope and source of truth
 - Work only in `/Users/priyanshtyagi/voice-split`, an independent repository. Do not move implementation into the empty `myFinGrid-VoiceSplit` workspace without an explicit change of scope.
 - Follow `docs/IMPLEMENTATION_PLAN.md`; record each completed step, changes, checks actually run and remaining limits in `docs/BUILD_LOG.md`.

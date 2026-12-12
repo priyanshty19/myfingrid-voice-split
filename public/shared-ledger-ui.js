@@ -1,5 +1,6 @@
+import {createSettlementControls,settlementMovements} from './shared-settlement-ui.js';
+import {amountsIn,parseMoney} from './numbers.js';
 import {balances,money,simplifyBalances,splitEqual,today,validateDraft} from './domain.js';
-import {parseMoney} from './numbers.js';
 import {reviewPeople,sharedExpenseRows} from './shared-expense-voice.js';
 
 const label=p=>(p.displayName?p.displayName+' · ':'')+'@'+p.handle+(p.pending?' (invited)':'');
@@ -33,17 +34,18 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   function lock(m,state){m.saving=state;body.inert=state;$('closeSharedLedger').disabled=state;}
   function fresh(m){m.review.requestId=uuid();m.review.payload=null;persist(m);}
   function sectionTitle(text){$('sharedLedgerTitle').textContent=text;}
-  function close(){if(model?.saving)return;model=null;dialog.close();}
+  const payments=createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock});
+  function close(){payments.hideQr();if(model?.saving)return;model=null;dialog.close();}
   $('closeSharedLedger').onclick=close;
   dialog.addEventListener('cancel',event=>{if(model?.saving)event.preventDefault();});
-  dialog.addEventListener('close',()=>{if(!dialog.open){model=null;body.replaceChildren();status.textContent='';}});
-  function show(m){model=m;if(!dialog.open)openDialog(dialog);body.replaceChildren();sectionTitle(m.group.name);status.textContent='';}
+  dialog.addEventListener('close',()=>{if(!dialog.open){payments.hideQr();model=null;body.replaceChildren();status.textContent='';}});
+  function show(m){payments.hideQr();model=m;lock(m,false);if(!dialog.open)openDialog(dialog);body.replaceChildren();sectionTitle(m.group.name);status.textContent='';}
   async function load(m,paint=true){
     const turn=++loading;
     try{const result=await client.call({action:'ledger',groupId:m.group.id});
       if(!active(m)||turn!==loading)return false;
-      m.group=result.group;m.expenses=result.expenses;
-      if(paint&&!m.review)detail(m);
+      m.group=result.group;m.expenses=result.expenses;m.settlements=result.settlements||[];m.shareQr=Boolean(result.shareQr);
+      if(paint&&!m.review&&!m.payment)detail(m);
       return true;
     }catch(err){if(active(m)&&turn===loading){status.textContent=err.message;if(paint&&!m.review)body.replaceChildren(button('Retry',()=>load(m)));}return false;}
   }
@@ -95,7 +97,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       if(review.rows.length>1)card.append(button('Remove this expense',()=>{review.rows.splice(index,1);fresh(m);edit(m);}));
     });
     if(review.rows.length<10)body.append(button('Add another expense',()=>{review.rows.push(blank());fresh(m);edit(m);}));
-    body.append(button('Good to go',()=>confirm(m),true),button('Keep draft on this device',()=>{if(!persist(m)){status.textContent='Draft storage is unavailable. Keep this review open.';return;}m.review=null;detail(m);status.textContent='Draft kept for this account in this tab.';}));
+    body.append(button('Good to go',()=>confirm(m),true),button('Keep draft on this device',()=>{if(!persist(m)){status.textContent='Draft storage is unavailable. Keep this review open.';return;}m.review=null;void load(m).then(ok=>{if(ok&&active(m))status.textContent='Draft kept for this account in this tab.';});}));
     if(review.payload){
       for(const control of body.querySelectorAll('button,input,select,textarea'))control.disabled=true;
       body.append(button('Retry this save',()=>confirm(m),true));
@@ -127,39 +129,57 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   }
   function detail(m){
     body.replaceChildren();sectionTitle(m.group.name);status.textContent='';const saved=read(m);
-    if(saved)body.append(button('Resume expense review',()=>start(m,null,saved),true),button('Discard draft',()=>{clear(m);detail(m);}));
+    if(saved){
+      body.append(button(saved.payload?'Check previous save':'Resume expense review',()=>start(m,null,saved),true));
+      if(!saved.payload)body.append(button('Discard draft',()=>{clear(m);detail(m);}));
+    }
     const protect=fn=>()=>{if(read(m)){status.textContent='Resume or discard the existing draft first.';return;}fn();};
     body.append(button('Speak an expense',protect(()=>{voiceGroup=m.group.id;close();startVoice();}),true),button('Enter expense',protect(()=>start(m,[blank()]))));
-    const state={groups:[m.group],expenses:m.expenses.map(e=>({...e,groupId:m.group.id}))};
+    const state={groups:[m.group],expenses:[...m.expenses.map(e=>({...e,groupId:m.group.id})),...settlementMovements(m.settlements,m.group.id)]};
     body.append(el('h3','Balances'));
     for(const p of balances(state,m.group.id))body.append(el('p','@'+p.handle+' · '+(p.net>0?'is owed '+money(p.net):p.net<0?'owes '+money(-p.net):'settled up')));
-    const name=id=>'@'+m.group.members.find(p=>p.id===id).handle;
-    for(const transfer of simplifyBalances(state,m.group.id))body.append(el('p',name(transfer.fromId)+' owes '+name(transfer.toId)+' '+money(transfer.amount)));
+    const transfers=simplifyBalances(state,m.group.id);
+    payments.render(m,transfers);
+    if(m.settleWords){
+      const words=m.settleWords;m.settleWords='';
+      const me=m.group.members.find(p=>p.profileId===m.owner);
+      const outgoing=transfers.filter(t=>t.fromId===me.id);
+      const names=m.group.members.filter(p=>[p.handle,p.displayName].filter(Boolean).some(name=>words.toLowerCase().split(/[^\p{L}\p{M}\p{N}_]+/u).includes(name.toLowerCase())));
+      const exact=outgoing.filter(t=>names.some(p=>p.id===t.toId));
+      if(exact.length===1&&names.filter(p=>p.id!==me.id).length===1){
+        try{const amounts=amountsIn(words);
+          if(amounts.length>1)throw Error('Choose one payment to review.');
+          payments.pay(m,exact[0],amounts[0]?.paise);return;
+        }catch(err){status.textContent=err.message;}
+      }else status.textContent='Choose the person and amount to settle below.';
+    }
     body.append(el('h3','Expenses'));
     for(const entry of m.expenses){const profile=id=>m.group.members.find(p=>p.id===id)?.profileId;
       body.append(button(entry.description+' · '+money(entry.amount)+' · Edit',protect(()=>start(m,[{description:entry.description,amountText:String(entry.amount/100),date:entry.date,
         payer:profile(entry.paidById),participants:entry.participants.map(profile),split:mapSplit(entry.split,profile),editId:entry.id,baseVersion:entry.revision}]))));}
   }
   function open(group,words='',intent='ledger'){
-    const m={owner:getProfile()?.id,group,expenses:[],review:null};show(m);
+    voiceGroup=null;
+    const m={owner:getProfile()?.id,group,expenses:[],settlements:[],review:null};show(m);
     if(intent==='expense'){
       if(read(m)){start(m,null,read(m));status.textContent='Your previous draft is open. Finish or discard it before starting another.';return;}
       start(m,sharedExpenseRows(words,group,m.owner));return;
     }
+    if(intent==='settle')m.settleWords=words;
     status.textContent='Loading balances…';void load(m);
   }
   function route(words,selected=null,allowUnqualified=false){
     if(!getProfile()?.id||/\b(?:private|local|device) group\b|निजी ग्रुप/iu.test(words))return false;
     const finance=/₹|\b(?:paid|spent|expense|split|balance|owe|owes|rupaye|kharcha|diye|settle)\b|रुपये|खर्च|बकाया|हिसाब|दिए|बाँटो/iu.test(words);
-    if(!finance||/\b(?:create|invite|settle|pay back|reimburse)\b|ग्रुप.*बनाओ/iu.test(words))return false;
+    if(!finance||/\b(?:create|invite)\b|ग्रुप.*बनाओ/iu.test(words))return false;
     const available=groups();const matched=available.filter(g=>words.toLowerCase().includes(g.name.toLowerCase()));
     const chosen=matched.length?matched:available.filter(g=>g.id===(voiceGroup||selected));voiceGroup=null;
     if(!chosen.length&&!allowUnqualified||!available.length)return false;
     const options=chosen.length?chosen:available;
-    const kind=/\b(?:balances?|owe|owes)\b|बकाया|हिसाब/iu.test(words)?'ledger':'expense';
+    const kind=/\b(?:settle|repay|reimburse)\b|चुकाना|निपटाना/iu.test(words)?'settle':/\b(?:balances?|owe|owes)\b|बकाया|हिसाब/iu.test(words)?'ledger':'expense';
     if(options.length===1)open(options[0],words,kind);
     else {const m={owner:getProfile().id,group:{name:'Choose a shared group'}};show(m);for(const g of options)body.append(button(g.name,()=>open(g,words,kind)));}
     return true;
   }
-  return {open,route,reset(){voiceGroup=null;model=null;dialog.close();},refresh(){if(model&&!model.review&&!model.saving&&model.group.id&&dialog.open)void load(model);}};
+  return {open,route,reset(){payments.hideQr();voiceGroup=null;model=null;dialog.close();},refresh(){if(model&&!model.review&&!model.payment&&!model.saving&&model.group.id&&dialog.open)void load(model);}};
 }
