@@ -32,7 +32,11 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   function persist(m){try{storage?.setItem(key(m),JSON.stringify(m.review));return Boolean(storage);}catch{return false;}}
   function clear(m){try{storage?.removeItem(key(m));}catch{}}
   function lock(m,state){m.saving=state;body.inert=state;$('closeSharedLedger').disabled=state;}
-  function fresh(m){m.review.requestId=uuid();m.review.payload=null;persist(m);}
+  function fresh(m){
+    m.offerMic=false;
+    if(m.micButton)m.micButton.hidden=true;
+    m.review.requestId=uuid();m.review.payload=null;persist(m);
+  }
   function sectionTitle(text){$('sharedLedgerTitle').textContent=text;}
   const payments=createSettlementControls({doc,client,body,status,active,button,el,uuid,load,lock});
   function close(){payments.hideQr();if(model?.saving)return;model=null;dialog.close();}
@@ -58,6 +62,11 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   function edit(m){
     body.replaceChildren();sectionTitle('Review expenses · '+m.group.name);status.textContent='';
     const people=reviewPeople(m.group),review=m.review;
+    if(m.offerMic){
+      sectionTitle('Add expense · '+m.group.name);
+      m.micButton=button('Speak an expense',()=>{voiceGroup=m.group.id;close();startVoice();},true);
+      body.append(m.micButton);
+    }
     review.rows.forEach((row,index)=>{
       const card=el('fieldset'),legend=el('legend','Expense '+(index+1));card.append(legend);body.append(card);
       const hint=el('p',row.issue||'');hint.className='field-hint';card.append(hint);
@@ -161,9 +170,10 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   function open(group,words='',intent='ledger'){
     voiceGroup=null;
     const m={owner:getProfile()?.id,group,expenses:[],settlements:[],review:null};show(m);
-    if(intent==='expense'){
+    if(intent==='expense'||intent==='entry'){
       if(read(m)){start(m,null,read(m));status.textContent='Your previous draft is open. Finish or discard it before starting another.';return;}
-      start(m,sharedExpenseRows(words,group,m.owner));return;
+      m.offerMic=intent==='entry';
+      start(m,m.offerMic?[blank()]:sharedExpenseRows(words,group,m.owner));return;
     }
     if(intent==='settle')m.settleWords=words;
     status.textContent='Loading balances…';void load(m);

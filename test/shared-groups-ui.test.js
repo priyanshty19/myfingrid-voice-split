@@ -10,11 +10,11 @@ class Element{
   addEventListener(name,fn){(this.events[name]??=[]).push(fn);}close(){this.open=false;for(const fn of this.events.close??[])fn();}querySelectorAll(){return [];}
 }
 function descendants(node){return [node,...node.children.flatMap(descendants)];}
-async function fixture(){
+async function fixture(startVoice){
   const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
   let profile={id:A,handle:'asha'},signedIn=true,failSave=false,read={groups:[],invitations:[]},gate=null,uuid=0;
-  const calls=[],writes=[],doc={getElementById:$,createElement:tag=>new Element(tag),hidden:false,addEventListener(){}};
-  const screen=createSharedGroups({doc,getAccount:()=>({signedIn,sessionToken:async()=> 'fictional'}),getProfile:()=>profile,openDialog:el=>{el.open=true;},every:()=>1,stopEvery(){},uuid:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`,
+  const calls=[],writes=[],doc={getElementById:$,createElement:tag=>new Element(tag),createTextNode:text=>Object.assign(new Element(),{textContent:text}),hidden:false,addEventListener(){}};
+  const screen=createSharedGroups({doc,getAccount:()=>({signedIn,sessionToken:async()=> 'fictional'}),getProfile:()=>profile,openDialog:el=>{el.open=true;},startVoice,every:()=>1,stopEvery(){},uuid:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`,
     fetcher:async(url,options)=>{
       const body=options.body?JSON.parse(options.body):{action:'list'};calls.push(body);
       if(body.action==='list')return Response.json(read);
@@ -128,4 +128,21 @@ test('a lost expense acknowledgement survives reopening the ledger and retries t
   assert.deepEqual(writes[0],writes[1]);
   assert.equal(cache.size,0);
   assert.equal(byId('sharedLedgerStatus').textContent,'Expenses saved.');
+});
+
+test('Add expense on a joined group opens editing immediately and keeps spoken entry in that group',async()=>{
+  let started=0;
+  const f=await fixture(()=>{started++;});
+  f.setRead({groups:[{id:G,name:'Trip',version:1,members:[{id:A,profileId:A,handle:'asha',displayName:'Asha'}],invites:[]}],invitations:[]});
+  await f.screen.refresh();
+  const add=descendants(f.$('sharedGroupCards')).find(el=>el.textContent==='Add expense');
+  add.onclick();
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Add expense · Trip');
+  assert.ok(descendants(f.$('sharedLedgerBody')).some(el=>el.tagName==='INPUT'));
+  descendants(f.$('sharedLedgerBody')).find(el=>el.textContent==='Speak an expense').onclick();
+  assert.equal(started,1);
+  assert.equal(f.screen.offerVoice('I paid 100 rupees for tea split equally between everyone'),true);
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Review expenses · Trip');
+  assert.equal(f.writes.length,0);
+  f.screen.dispose();
 });

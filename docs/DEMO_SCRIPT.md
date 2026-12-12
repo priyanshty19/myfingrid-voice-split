@@ -65,8 +65,8 @@ Open DevTools → Network on the laptop. Each `/api/interpret` reply carries a `
 
 ## Finale rehearsal · shared Personal groups
 
-1. Sign in on the canonical site with separate accounts. Use a fresh test group. Invite two known test usernames and let each accept. Open **Expenses and balances**.
-2. Use **Speak an expense**. Say “Priyansh paid ₹900 for dinner, split it across all three of us. Piyush paid ₹500 for repairs, split that between Piyush and Shivam.” Use the actual joined handles or display names in a real group.
+1. Sign in on the canonical site with separate accounts. Use a fresh test group. Invite two known test usernames and let each accept. On the group card, choose **Add expense**.
+2. Use **Speak an expense** in the form, or type the fields directly. Say “Priyansh paid ₹900 for dinner, split it across all three of us. Piyush paid ₹500 for repairs, split that between Piyush and Shivam.” Use the actual joined handles or display names in a real group.
 3. Read both rows. Change one participant, inspect the recalculation and restore the intended split. **Good to go** saves the batch. Reload on the other device. Priyansh is owed ₹600. Piyush owes ₹50 and Shivam owes ₹550.
 4. In this fictional exercise Piyush reports ₹50 using **Settle** and **I’ve paid**. Show that the balance stays pending. Priyansh chooses **Confirm received**. Both accounts then show Piyush settled and ₹550 still owed to Priyansh. In a real ledger report and confirm only actual payments. The demo does not require sending money.
 5. To demonstrate the QR separately, the creditor saves a UPI ID in Profile and enables QR sharing in a shared group. An eligible debtor can show the exact amount and recipient. Close the QR before projecting private information.
