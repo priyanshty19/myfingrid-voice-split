@@ -56,7 +56,7 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     if(!ready())throw Error('Finish your account profile to use shared groups.');
     for(const control of $('sharedGroupDialog').querySelectorAll('button,input,select,textarea'))control.disabled=false;
     lookupTurn++;draft={kind,people:[],unresolved:new Set(),requestId:uuid(),payload:null,saving:false,blocked:false,groupId:null,version:null,invite:null};
-    $('sharedGroupTitle').textContent=kind==='create'?'Create a shared group':kind==='invite'?'Invite people':kind==='unsupported'?'Shared expense entry comes next':'Review invitation';
+    $('sharedGroupTitle').textContent=kind==='create'?'Create a shared group':kind==='invite'?'Invite people':kind==='unsupported'?'Choose a shared group':'Review invitation';
     $('sharedGroupName').value='';$('sharedGroupName').required=kind==='create';$('sharedNameRow').hidden=kind!=='create';
     $('sharedTargetRow').hidden=kind!=='invite';$('sharedPeopleRow').hidden=!['create','invite'].includes(kind);
     $('sharedTarget').replaceChildren(...data.groups.map(group=>{const option=node('option',group.name);option.value=group.id;return option;}));
