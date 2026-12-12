@@ -11,6 +11,7 @@ export {itemFromRow} from './shared-expense-review.js';
 function rememberEdit(row,...fields){
   row.editedFields=[...new Set([...(row.editedFields||[]),...fields])];
 }
+const explicitGroupAddress=words=>/^(?:in|for)\s+(?:the\s+)?group\s+|\s+in\s+(?:the\s+)?group\s+.+$/iu.test(words);
 const blank=()=>({description:'',amountText:'',payer:'',participants:[],split:null,date:today(),issue:''});
 
 export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid,startVoice,onSaved,storage}){
@@ -77,7 +78,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       if(!words.trim())throw Error('Enter the words for this expense.');
       if(words.length>800)throw Error('Keep this command within 800 characters.');
       const addressed=addressedGroups(words,groups());
-      if(addressed.some(group=>group.id!==m.group.id))throw Error('This review belongs to '+m.group.name+'. Remove the other group name or open its ledger.');
+      if(addressed.some(group=>group.id!==m.group.id)||!addressed.length&&explicitGroupAddress(words))throw Error('This review belongs to '+m.group.name+'. Remove the other group name or open its ledger.');
       if(!asTranscript&&m.heard){
         const names=[...new Set(m.review.rows.flatMap(row=>row.unresolvedNames||[]))];
         const answer=receiptSender(words,m.group.members);
@@ -402,7 +403,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       status.textContent=isReceipt?'Open a joined shared group to check its reported payments.':'Create or join a shared group to record expenses on your account.';
       body.append(button('Back to groups',close));return true;
     }
-    const unknownAddress=!addressed.length&&/^(?:in|for)\s+(?:the\s+)?group\s+|\s+in\s+(?:the\s+)?group\s+.+$/iu.test(words);
+    const unknownAddress=!addressed.length&&explicitGroupAddress(words);
     if(addressed.some(g=>selectedGroup&&g.id!==selectedGroup.id)||unknownAddress||addressed.length>1){
       show({owner:getProfile().id,group:{name:'Check the shared group'}});
       status.textContent='The spoken destination does not match one available group. Open the group you want and try again.';
