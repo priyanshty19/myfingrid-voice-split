@@ -1,6 +1,22 @@
 # Shared groups and username invitations — verification
 
-12 December 2026. First membership-only step; production migration and release are separate.
+## Finale release evidence · 12 December 2026
+
+Shared expenses and recipient-confirmed settlement are live on [Voice Split](https://voicesplit.myfingrid.com/). Both migrations were applied to the Mumbai database. GitHub ran the database and Docker checks for the [expense release](https://github.com/priyanshty19/myfingrid-voice-split/actions/runs/48948639411) and the [settlement release](https://github.com/priyanshty19/myfingrid-voice-split/actions/runs/48948856450).
+
+| Check | Observed result |
+| --- | --- |
+| Invitation | A signed-in desktop account invited an exact username. The iPhone account accepted. Both showed two joined members after reload. |
+| Editable live batch | Typed words produced two expense rows in the shared practice group. Switching the ₹500 repair between two participants showed ₹250 each. Switching it back showed one ₹500 share. |
+| Confirm and reload | One confirmation saved the ₹900 dinner and ₹500 repair. The desktop still showed both entries and a ₹50 debt after a fresh page load. |
+| Payment report | The debtor reported ₹50 in the practice group. The report became pending and the ₹50 debt remained visible. |
+| Three-member example | Isolated PostgreSQL verified +₹600, −₹50 and −₹550. After the recipient confirmed ₹50, the nets were +₹550, ₹0 and −₹550. |
+| Retry | Two overlapping database connections submitting the same batch wrote it once. A controlled UI check lost the reply, reopened the review and retried the exact same request. |
+| Voice | Controlled English, Hindi and Hinglish words reached the correct two-bill review. The live desktop batch used the typing alternative. Physical microphone and first-time timing results are recorded separately when observed. |
+
+The practice group used two consenting accounts. The three-member fixture uses fictional test identities. No funds were transferred.
+
+## Original invitation rollout
 
 ## Implemented story
 
@@ -21,7 +37,7 @@ To reproduce in a fresh **isolated** local Postgres database (the roles may alre
 ```sh
 export PERSONAL_TEST_DATABASE_URL='postgresql://YOUR_LOCAL_USER@127.0.0.1:55439/YOUR_ISOLATED_TEST_DATABASE'
 psql "$PERSONAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
-psql "$PERSONAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210120000_profiles.sql -f supabase/migrations/20261211192312_shared_personal_groups.sql
+psql "$PERSONAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210120000_profiles.sql -f supabase/migrations/20261210130000_profile_upi.sql -f supabase/migrations/20261211192312_shared_personal_groups.sql -f supabase/migrations/20261212073021_shared_expense_ledger.sql -f supabase/migrations/20261212073728_shared_settlements.sql
 npm run test:groups:db
 ```
 
@@ -35,7 +51,7 @@ The unmodified normal app entry also loaded on a separate key-free local server 
 
 These browser observations test UI rendering/handoff with controlled words and API fixtures. They do **not** verify real microphone recognition, Clerk login, Supabase production writes or physical phone behavior for this new feature.
 
-## Release checks still required
+## Original membership release checklist (historical)
 
 1. Owner-authorized migration in the dedicated Mumbai Supabase project; use the reviewed owner SQL and rolled-back checks. No production schema was changed during this PR.
 2. Deploy the reviewed commit and verify `/api/personal-groups` with real Clerk sessions on the canonical production hostname. Preview/local domains need appropriate development keys; never copy live secrets into browser code or weaken origin validation.

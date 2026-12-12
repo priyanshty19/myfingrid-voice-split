@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSharedGroups} from '../public/shared-groups.js';
+import {createSharedLedger} from '../public/shared-ledger-ui.js';
 const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',G='33333333-3333-4333-8333-333333333333',I='44444444-4444-4444-8444-444444444444';
 const event={preventDefault(){}};const tick=()=>new Promise(resolve=>setImmediate(resolve));
 class Element{
@@ -94,4 +95,37 @@ test('a pending voice username removed by the user is not restored by a late loo
   descendants(f.$('sharedSelectedPeople')).find(el=>el.textContent==='Remove unresolved @kabir').onclick();
   finish(Response.json({person:{id:B,handle:'kabir',displayName:'Kabir'}}));await tick();
   assert.equal(f.$('sharedSelectedPeople').children.length,0);await f.submit();assert.deepEqual(f.writes[0].invitees,[]);f.screen.dispose();
+});
+
+test('a lost expense acknowledgement survives reopening the ledger and retries the same reviewed batch',async()=>{
+  const member=(id,handle)=>({id,profileId:id,handle,displayName:handle});
+  const group={id:G,name:'Fixture trip',version:1,members:[member(A,'Asha'),member(B,'Kabir')],invites:[]};
+  const writes=[],cache=new Map(),nodes=new Map();
+  function byId(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);}
+  const doc={getElementById:byId,createElement:tag=>new Element(tag),createTextNode:text=>Object.assign(new Element(),{textContent:text}),addEventListener(){}};
+  const storage={getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};
+  const client={async call(command){
+    if(command.action==='ledger')return {group,expenses:[],settlements:[]};
+    writes.push(structuredClone(command));
+    await tick();
+    if(writes.length===1)throw Error('Connection lost after sending.');
+    return {groupId:G};
+  }};
+  const screen=createSharedLedger({doc,getProfile:()=>({id:A}),client,groups:()=>[group],storage,
+    openDialog:d=>{d.open=true;},uuid:()=>crypto.randomUUID(),startVoice(){},onSaved(){}});
+  const findButton=text=>descendants(byId('sharedLedgerBody')).find(el=>el.tagName==='BUTTON'&&el.textContent===text);
+  screen.open(group,'I paid 100 rupees for tea split equally between everyone','expense');
+  const confirm=findButton('Good to go');
+  await Promise.all([confirm.onclick(),confirm.onclick()]);
+  assert.equal(writes.length,1);
+  assert.ok(findButton('Retry this save'));
+  byId('closeSharedLedger').onclick();
+  screen.open(group);await tick();
+  assert.equal(findButton('Discard draft'),undefined);
+  findButton('Check previous save').onclick();
+  await findButton('Retry this save').onclick();
+  assert.equal(writes.length,2);
+  assert.deepEqual(writes[0],writes[1]);
+  assert.equal(cache.size,0);
+  assert.equal(byId('sharedLedgerStatus').textContent,'Expenses saved.');
 });
