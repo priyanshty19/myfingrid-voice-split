@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {createAccessGate} from '../public/access-gate.js';
 import { readFileSync } from 'node:fs';
 import { normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem } from '../public/profile-rules.js';
 import { normalizeUpi, upiProblem } from '../public/upi-rules.js';
 
 // Runs the real account UI handlers with a minimal DOM/account substitute; no email or database writes.
-async function fixture({ signedIn = false, handle = null, enabled = true, site = null, profileFails = false } = {}) {
+async function fixture({ signedIn = false, handle = null, enabled = true, site = null, profileFails = false, clerkWait, profileWait, waitForStartup = true } = {}) {
   const nodes = new Map(), calls = [];
   const $ = id => { if (!nodes.has(id)) nodes.set(id, { id, value: '', hidden: false, textContent: '', dataset: {}, open: false, events: {},
     focus() {}, setAttribute() {}, querySelectorAll() { return []; }, addEventListener(name, f) { (this.events[name] ||= []).push(f); },
@@ -14,21 +15,22 @@ async function fixture({ signedIn = false, handle = null, enabled = true, site =
   let sessionListener;
   let savedProfile = { id: 'p1', handle, displayName: null }, failUpi = false, failOut = false;
   const account = { signedIn, identity:'user_FictionalA', cancelCode() {}, async sendCode() { calls.push('sendCode'); return 'signUp'; }, async verifyCode() { calls.push('verifyCode'); account.signedIn = true; },
-    async profile() { calls.push('profile'); if(profileFails)throw Error('Profiles are unavailable right now. Try again.'); return savedProfile; }, async saveProfile(fields) { calls.push('saveProfile'); savedProfile = { ...savedProfile, ...fields }; return savedProfile; },
+    async profile() { calls.push('profile'); if(profileWait)await profileWait; if(profileFails)throw Error('Profiles are unavailable right now. Try again.'); return savedProfile; }, async saveProfile(fields) { calls.push('saveProfile'); savedProfile = { ...savedProfile, ...fields }; return savedProfile; },
     async saveUpi(id) { calls.push(['saveUpi', id]); if (failUpi) throw Error('offline'); return { masked: 'a***@ybl' }; }, async upi() { calls.push('upi'); return null; },
     async signOut() { if (failOut) throw Error('Sign out failed'); account.signedIn = false; },
   };
-  const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, signInSite: site, loadClerk: async () => ({ addListener(listener) { sessionListener=listener; } }), createAccount: () => account,
-    document: { getElementById: $, addEventListener() {} }, createPaymentQr: () => ({ close() { calls.push('closeQr'); }, open() {} }),
-    startPersonalCapture(){}, createSharedGroups: () => ({sync(){},openCreate(){}}), createAccessGate: () => ({sync(){}}), applyMode(){}, cloudEnabled:false,
+  const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, signInSite: site, loadClerk: async () => {if(clerkWait)await clerkWait;return {addListener(listener){sessionListener=listener;}};}, createAccount: () => account,
+    document: { body:{dataset:{}},getElementById: $, addEventListener() {} }, createPaymentQr: () => ({ close() { calls.push('closeQr'); }, open() {} }),
+    startPersonalCapture(){}, createSharedGroups: () => ({sync(){},openCreate(){}}), createAccessGate, applyMode(){}, cloudEnabled:false,
     normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem, normalizeUpi, upiProblem,
     openDialog: node => { node.open = true; }, syncShop() {}, leaveShop: () => false, setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout,
   };
   vm.createContext(context);
   const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   vm.runInContext(source.slice(source.indexOf('// Optional sign-in (account.js,')), context);
-  await context.startAccount();
-  return { $, context, account, calls, recoverProfile() { profileFails=false; }, sessionChanged() { sessionListener?.(); }, failUpi() { failUpi = true; }, failOut() { failOut = true; }, submit: id => $(id).onsubmit({ preventDefault() {} }) };
+  const started=context.startAccount();
+  if(waitForStartup)await started;
+  return { $, started, context, account, calls, recoverProfile() { profileFails=false; }, sessionChanged() { sessionListener?.(); }, failUpi() { failUpi = true; }, failOut() { failOut = true; }, submit: id => $(id).onsubmit({ preventDefault() {} }) };
 }
 
 test('a new email passes one code flow into onboarding; username is required and UPI is optional', async () => {
@@ -136,4 +138,26 @@ test('switching signed-in accounts clears old shared identity and ignores the pr
   const old=f.context.loadProfile();f.account.identity='user_FictionalB';f.sessionChanged();
   await new Promise(resolve=>setImmediate(resolve));finish({id:'old-profile',handle:'asha_i'});await old;
   assert.equal(f.context.profile.id,'new-profile');assert.equal(f.$('accountButton').textContent,'@kabir');
+});
+
+test('a returning user reaches the workspace as soon as Clerk resolves, even with a slow profile',async()=>{
+  const clerk=Promise.withResolvers(),profile=Promise.withResolvers();
+  const f=await fixture({signedIn:true,handle:'asha_i',clerkWait:clerk.promise,profileWait:profile.promise,waitForStartup:false});
+  assert.equal(f.context.document.body.dataset.auth,'checking');
+  assert.equal(f.$('landing').hidden,true);assert.equal(f.$('workspace').inert,true);
+  clerk.resolve();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.context.document.body.dataset.auth,'signed-in');
+  assert.equal(f.$('workspace').hidden,false);assert.equal(f.$('landing').hidden,true);
+  assert.equal(f.context.profile,null);assert.equal(f.$('signInDialog').open,false);
+  profile.resolve();await f.started;assert.equal(f.$('accountButton').textContent,'@asha_i');
+});
+
+test('a signed-out result shows the landing page, while a failed check offers reload',async()=>{
+  const guest=await fixture();
+  assert.equal(guest.$('landing').hidden,false);assert.equal(guest.$('workspace').inert,true);
+  const clerk=Promise.withResolvers();
+  const f=await fixture({clerkWait:clerk.promise,waitForStartup:false});
+  clerk.reject(Error('Offline'));await f.started;
+  assert.equal(f.context.document.body.dataset.auth,'unavailable');
+  assert.equal(f.$('reloadSession').hidden,false);assert.equal(f.$('landing').hidden,true);
 });

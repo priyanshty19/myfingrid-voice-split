@@ -26,7 +26,9 @@ h3 { font-size: 15px; margin-bottom: 0; }
 .brand-logo { width: 56px; height: 56px; object-fit: contain; flex-shrink: 0; }
 .brand-prefix { color: var(--muted); }
 .brand-subtitle { display: block; font-size: 9px; letter-spacing: 2.8px; font-weight: 500; margin-top: 3px; }
-body[data-auth="signed-out"] { padding-bottom: 0; }
+body:not([data-auth="signed-in"]) { padding-bottom: 0; }
+.session-startup { min-height: 100svh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+.session-startup p { margin: 0; color: var(--muted); }
 .landing { max-width: 1180px; margin: 0 auto; padding: 72px 32px 24px; }
 .landing-hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 72px; align-items: center; min-height: 530px; }
 .landing-copy .eyebrow { margin-bottom: 24px; }

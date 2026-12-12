@@ -10,14 +10,20 @@
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
 </head>
-<body data-view="groups" data-group-open="false" data-auth="signed-out">
-  <a id="skipLink" class="skip" href="#landing">Skip to content</a>
-  <header class="topbar">
+<body data-view="groups" data-group-open="false" data-auth="checking">
+  <a id="skipLink" class="skip" href="#sessionStartup">Skip to content</a>
+  <header id="appHeader" class="topbar" hidden>
     <a class="brand" href="/" aria-label="myFinGrid Voice Split home"><img class="brand-logo" src="/assets/brand/myfingrid-mark.svg" width="56" height="56" alt=""><span id="brandWordmark"><span class="brand-prefix">my</span>FinGrid<span class="brand-subtitle">VOICE SPLIT</span></span></a>
     <div id="modeSwitch" class="mode-switch" role="group" aria-label="App mode" hidden><button type="button" data-mode-option="personal" aria-pressed="true">Personal</button><button type="button" data-mode-option="khata" aria-pressed="false">Business</button></div>
     <button id="accountButton" class="account-button" type="button">Sign in</button>
   </header>
-  <main id="landing" class="landing" tabindex="-1">
+  <main id="sessionStartup" class="session-startup" tabindex="-1">
+    <img src="/assets/brand/myfingrid-mark.svg" width="56" height="56" alt="Voice Split">
+    <p id="sessionStatus" role="status">Checking your sign-in…</p>
+    <a id="reloadSession" class="button" href="" hidden>Reload</a>
+    <noscript>Enable JavaScript to open Voice Split.</noscript>
+  </main>
+  <main id="landing" class="landing" tabindex="-1" hidden>
     <section class="landing-hero" aria-labelledby="landingTitle">
       <div class="landing-copy">
         <p class="eyebrow">LESS TYPING. MORE LIVING.</p>
@@ -60,7 +66,7 @@
       <section id="groupDirectory" class="group-directory" aria-label="Your groups">
         <section id="sharedGroupsPanel" aria-labelledby="sharedGroupsHeading">
           <div class="section-heading"><h2 id="sharedGroupsHeading">Shared groups</h2><button id="refreshSharedGroups" class="text-button" type="button">Refresh</button></div>
-          <p id="sharedGroupsStatus" class="field-hint" role="status" aria-live="polite">Finish your profile to use shared groups.</p>
+          <p id="sharedGroupsStatus" class="field-hint" role="status" aria-live="polite">Loading your shared groups…</p>
           <div id="sharedInvitations" aria-label="Group invitations"></div><div id="sharedGroupCards"></div>
         </section>
         <details id="localGroups" class="local-groups"><summary>On this device</summary><p class="field-hint">These private groups are separate from shared account groups.</p><button id="createLocalGroup" class="text-button" type="button">Create a private group</button><div id="groupCards"></div></details>
