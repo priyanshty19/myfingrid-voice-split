@@ -168,3 +168,7 @@ This is a separate membership model from the anonymous guest ledger and Business
 | [shared-groups tests](../test/shared-groups.test.js), [UI tests](../test/shared-groups-ui.test.js), [endpoint tests](../test/shared-groups-endpoint.test.js) | Voice/rule/client, review/cancellation/retry and Clerk-bound endpoint regressions. |
 
 `app.js` routes captured/typed shared commands before the local workspace parser/AI path, leaving the existing microphone consent and tap behavior intact. Account switches clear the old shared state and discard old profile responses. `index.html` owns the shared review/details dialogs and keeps private groups separately labelled. `scripts/owner-sql.mjs` includes the migration and rolled-back SQL tests; CI has a separate Postgres 17 job. See [verification](SHARED_GROUPS_VERIFICATION.md) for actual checks and remaining device/production checks.
+
+### Finale shared expense ledger
+
+The group detail opens shared-ledger-ui.js. shared-expense-voice.js prepares independent expense rows using the existing conversation parser. Reviews and pending invitations refer to stable profile IDs. Only accepted memberships become ledger payer/share IDs. shared-expense-rules.js and the server reuse validateDraft before the membership-checked personal_ledger_request RPC locks the group and appends the batch or correction. The underlying revision table is private. Pending drafts use account/group-scoped session storage in the originating tab.

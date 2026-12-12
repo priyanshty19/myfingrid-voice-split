@@ -1,11 +1,13 @@
+import {createSharedLedger} from './shared-ledger-ui.js';
 import {createSharedGroupsClient} from './shared-groups-client.js';
 import {exactHandle,sharedGroupName,sharedRequest} from './shared-group-rules.js';
 import {sharedVoiceCommand} from './shared-group-voice.js';
 const personLabel=person=>`${person.displayName||'Member'} · @${person.handle}`;
 // Account groups never enter the device/anonymous ledger or its persona selection.
-export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher=fetch,uuid=()=>crypto.randomUUID(),every=setInterval,stopEvery=clearInterval}){
+export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher=fetch,uuid=()=>crypto.randomUUID(),every=setInterval,stopEvery=clearInterval,startVoice,allowUnqualified=()=>false,storage}){
   const $=id=>doc.getElementById(id),client=createSharedGroupsClient({getAccount,getProfile,fetcher});
   let owner=null,epoch=0,data={groups:[],invitations:[]},refreshing=null,draft=null,lookupTurn=0,voiceTurn=0,detailId=null,timer=null;
+  const ledger=startVoice?createSharedLedger({doc,client,getProfile,groups:()=>data.groups,openDialog,uuid,startVoice,storage,onSaved:refresh}):null;
   function node(tag,text,css){const el=doc.createElement(tag);el.textContent=text;if(css)el.className=css;return el;}
   function button(text,action,css='button'){const el=node('button',text,css);el.type='button';el.onclick=action;return el;}
   const ready=()=>Boolean(getAccount()?.signedIn&&getProfile()?.id&&getProfile()?.handle);
@@ -41,13 +43,13 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
   }
   function sync(){
     const next=ready()?getProfile().id:null;if(next===owner)return;
-    epoch++;owner=next;client.cancel();refreshing=null;data={groups:[],invitations:[]};draft=null;lookupTurn++;detailId=null;
+    epoch++;ledger?.reset();owner=next;client.cancel();refreshing=null;data={groups:[],invitations:[]};draft=null;lookupTurn++;detailId=null;
     $('sharedGroupDialog').close();$('sharedDetailDialog').close();render();
     if(timer!==null){stopEvery(timer);timer=null;}
     if(!next){$('sharedGroupsStatus').textContent='Finish your profile to use shared groups.';return;}
     $('sharedGroupsStatus').textContent='Loading shared groups…';void refresh();
     // shortcut: visible-page polling; replace with private authenticated channels if immediate updates are needed.
-    timer=every(()=>{if(!doc.hidden)void refresh();},30000);
+    timer=every(()=>{if(!doc.hidden){void refresh();ledger?.refresh();}},30000);
   }
   function reset(kind,event){
     voiceTurn++;
@@ -162,6 +164,7 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
   }
   // Synchronous routing lets the microphone hand off without starting the local parser/LLM too.
   function offerVoice(text){
+    if(ready()&&ledger?.route(text,detailId,allowUnqualified(text)))return true;
     if(!ready()||!sharedVoiceCommand(text,{...data,selectedGroupId:detailId}))return false;
     void offer(text).catch(err=>error(err.message));return true;
   }
@@ -175,6 +178,8 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
   $('closeSharedGroup').onclick=()=>{if(!draft?.saving)$('sharedGroupDialog').close();};
   $('sharedGroupDialog').addEventListener('close',()=>{lookupTurn++;voiceTurn++;draft=null;});
   $('sharedGroupDialog').addEventListener('cancel',event=>{if(draft?.saving)event.preventDefault();});
+  if(ledger)$('openSharedLedger').onclick=()=>{const g=data.groups.find(group=>group.id===detailId);if(g){$('sharedDetailDialog').close();detailId=null;ledger.open(g);}};
+  $('sharedDetailDialog').addEventListener('close',()=>{if(!$('sharedDetailDialog').open)detailId=null;});
   $('closeSharedDetail').onclick=()=>{$('sharedDetailDialog').close();detailId=null;};
   $('inviteSharedPeople').onclick=event=>{const id=detailId;$('sharedDetailDialog').close();openInvite(id,event);};
   $('refreshSharedGroups').onclick=()=>void refresh();
@@ -184,7 +189,7 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     if(review.kind==='respond'){const invite=data.invitations.find(i=>i.id===review.invite.id);if(!invite){error('This invitation is no longer pending.');return;}review.invite=invite;}
     changed();error('Latest details loaded. Check this review before choosing Good to go.');
   };
-  doc.addEventListener('visibilitychange',()=>{if(!doc.hidden)void refresh();});
+  doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){void refresh();ledger?.refresh();}});
   return {sync,refresh,openCreate,cancelVoice(){voiceTurn++;},offerVoice,openInvite,openDetail,hearingNames:()=>data.groups.flatMap(g=>g.members.map(p=>[p.displayName||'',p.handle])),
     dispose(){epoch++;client.cancel();if(timer!==null)stopEvery(timer);draft=null;data={groups:[],invitations:[]};render();}};
 }

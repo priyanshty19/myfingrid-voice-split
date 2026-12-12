@@ -55,6 +55,6 @@ jobs:
       - name: Prepare isolated database roles and migrations
         run: |
           psql "$PERSONAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
-          psql "$PERSONAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210120000_profiles.sql -f supabase/migrations/20261211192312_shared_personal_groups.sql
+          psql "$PERSONAL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210120000_profiles.sql -f supabase/migrations/20261211192312_shared_personal_groups.sql -f supabase/migrations/20261212073021_shared_expense_ledger.sql
       - name: Check access, invitations, rollback and concurrent retries
         run: npm run test:groups:db
