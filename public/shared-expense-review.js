@@ -78,7 +78,9 @@ function targetExpense(words, rows, choice) {
     if (!rows[choice]) throw Error('That expense is no longer in this review.');
     return choice;
   }
-  const ordinal = ordinals.findIndex(word => new RegExp('\\b' + word + '\\b', 'iu').test(words));
+  const mentioned=ordinals.map((word,index)=>new RegExp('\\b'+word+'\\b','iu').test(words)?index:-1).filter(index=>index>=0);
+  if(mentioned.length>1)throw Error('Choose one expense to change at a time.');
+  const ordinal=mentioned[0]??-1;
   const numbered = words.match(/\b(?:expense|bill|one)\s*#?(\d+)\b/iu);
   const index = numbered ? Number(numbered[1])-1 : ordinal;
   if (ordinal >= 0 || numbered) {
@@ -87,7 +89,7 @@ function targetExpense(words, rows, choice) {
   }
   const named = rows.flatMap((row, i) => row.description && new RegExp('(?<![\\p{L}\\p{N}])' + escaped(row.description.trim()) + '(?![\\p{L}\\p{N}])', 'iu').test(words) ? [i] : []);
   if (named.length === 1) return named[0];
-  if (rows.length === 1) return 0;
+  if (rows.length === 1 && !/\b(?:from|for|on)\s+(?:the\s+)?(?!bill\b|expense\b|first\b|second\b|third\b)\S+/iu.test(words)) return 0;
   return null;
 }
 
@@ -95,6 +97,20 @@ function targetExpense(words, rows, choice) {
 // in the editor for clarification and never become new expenses by accident.
 export function reviewCorrection(words, rows, group, mappings = {}, choice) {
   const text = words.trim().replace(/[.!।]+$/u,'');
+  // A short answer to a missing field fills only that field. Re-parsing it as a whole
+  // expense would clear the previously understood people, purpose and split.
+  let standaloneAmount;
+  try{standaloneAmount=parseMoney(text);}catch{ /* More than an amount was spoken. */ }
+  const payerAnswer=receiptSender(text,group.members);
+  if(standaloneAmount!==undefined||payerAnswer){
+    const field=payerAnswer?'payer':'amountText';
+    const missing=rows.flatMap((row,index)=>!row[field]?[index]:[]);
+    if(!missing.length)throw Error('Say which expense and detail to change, or edit the field below.');
+    const index=choice??(missing.length===1?missing[0]:null);
+    if(index===null)return {choose:true};
+    if(!missing.includes(index))throw Error('That expense already has a '+(payerAnswer?'payer.':'total.'));
+    return {index,patch:{[field]:payerAnswer?payerAnswer.profileId:String(standaloneAmount/100)}};
+  }
   const date = /^change yesterday to today(?:\s+(?:for|on)\s+.+)?$/iu.test(text);
   const remove = text.match(/^remove\s+(.+?)\s+from\s+(.+)$/iu);
   const payer = text.match(/^(?:actually\s+)?(.+?)\s+paid\s+for\s+(?:the\s+)?[^₹\d]+$/iu);
@@ -106,11 +122,12 @@ export function reviewCorrection(words, rows, group, mappings = {}, choice) {
     return null;
   }
   if (/\b(?:and|then|also)\s+(?:change|add|remove|split|update|switch)\b/iu.test(text)) throw Error('Apply one change at a time so you can review each calculation.');
-  const index = targetExpense(text, rows, choice);
+  const yesterday=today(new Date(Date.now()-86400000));
+  const days=date?rows.flatMap((row,i)=>row.date===yesterday?[i]:[]):[];
+  const index = date && choice===undefined && days.length===1 ? days[0] : targetExpense(text, rows, choice);
   if (index === null) return {choose:true};
   const row = rows[index], patch = {};
   if (date) {
-    const yesterday = today(new Date(Date.now() - 86400000));
     if (row.date !== yesterday) throw Error('This expense is dated ' + row.date + '. Check its date under Edit details.');
     patch.date = today();
   } else if (payer || remove) {

@@ -2,7 +2,7 @@ import {createSettlementControls,settlementMovements} from './shared-settlement-
 import {parseMoney} from './numbers.js';
 import {balances,money,simplifyBalances,splitEqual,today} from './domain.js';
 import {sharedFinanceIntent} from './shared-finance-intent.js';
-import {outgoingPayment,receivedPayment} from './shared-receipt-voice.js';
+import {outgoingPayment,receivedPayment,receiptSender} from './shared-receipt-voice.js';
 import {addressedGroups,reviewPeople,sharedExpenseRows,stripGroupIntro} from './shared-expense-voice.js';
 
 import {editedSharedWords, sharedWords, expenseSubmission, itemFromRow, mapSplit, mergeReviewedRows, personLabel as label, positionText, reviewCorrection, reviewImpact} from './shared-expense-review.js';
@@ -74,6 +74,14 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       if(words.length>800)throw Error('Keep this command within 800 characters.');
       const addressed=addressedGroups(words,groups());
       if(addressed.some(group=>group.id!==m.group.id))throw Error('This review belongs to '+m.group.name+'. Remove the other group name or open its ledger.');
+      if(!asTranscript&&m.heard){
+        const names=[...new Set(m.review.rows.flatMap(row=>row.unresolvedNames||[]))];
+        const answer=receiptSender(words,m.group.members);
+        if(names.length===1&&answer){
+          m.mappings[names[0]]=answer.profileId;
+          updateWords(m,m.heard,undefined,true);return;
+        }
+      }
       const correction=asTranscript?null:reviewCorrection(words,m.review.rows,m.group,m.mappings,choice);
       if(correction?.choose){
         m.choiceWords=words;edit(m);status.textContent='Which expense do you want to change?';return;
@@ -278,6 +286,11 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       const r=m.review;
       if(!r)return;
       if(m.wordChanges||m.choiceWords)throw Error('Update your words or cancel the correction before saving.');
+      // A retry may arrive after its original write already advanced the group version.
+      // Only new writes must match the last reviewed snapshot.
+      const stale=!r.payload&&(r.version!==m.group.version||m.hasHistory&&r.rows.some(row=>
+        row.editId&&m.expenses.find(item=>item.id===row.editId)?.revision!==row.baseVersion));
+      if(stale)throw Object.assign(Error('This group changed after the review. Refresh it and check the latest details.'),{status:409});
       const command=expenseSubmission(r,m.group);
       r.payload=command;persist(m);lock(m,true);status.textContent='Saving…';
       await client.call(command);if(!active(m))return;

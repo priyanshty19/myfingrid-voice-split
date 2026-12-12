@@ -210,3 +210,22 @@ test('Hindi and Hinglish review words keep digits and verified @usernames across
     assert.deepEqual(f.writes[0].items[0].participants,group.members.slice(1).map(p=>p.id));
   }
 });
+test('a short spoken clarification fills the missing total or identifies a member while keeping the rest of the bill',async()=>{
+  const f=fixture();f.ledger.open(group,'Piyush paid for dinner, split equally between everyone','expense');
+  assert.equal(f.button('Good to go').disabled,true);f.record('nine hundred rupees');
+  assert.equal(f.input('Purpose').value,'dinner');assert.equal(f.input('Paid by').value,group.members[1].profileId);
+  assert.equal(f.input('Amount (₹)').value,'900');
+  f.record('Remove Shivam from lunch');assert.ok(f.find('p','Which expense do you want to change?'));
+  await f.button('Good to go').onclick();assert.deepEqual(f.writes,[]);
+  const g=fixture();g.ledger.open(group,'Neel paid 250 for tea, split equally between everyone','expense');
+  assert.equal(g.button('Good to go').disabled,true);g.record('@blue_train');
+  assert.equal(g.input('Purpose').value,'tea');assert.equal(g.input('Amount (₹)').value,'250');
+  assert.equal(g.input('Paid by').value,group.members[1].profileId);assert.equal(g.button('Good to go').disabled,false);
+});
+test('a changed roster requires a refreshed review before a new save, including a direct button call',async()=>{
+  const g=structuredClone(group),f=fixture(g);f.ledger.open(g,spoken,'expense');await tick();
+  g.version++;
+  await f.button('Good to go').onclick();assert.deepEqual(f.writes,[]);assert.match(f.get('sharedLedgerStatus').textContent,/group changed/);
+  await f.button('Refresh review').onclick();await f.button('Good to go').onclick();
+  assert.equal(f.writes.length,1);assert.equal(f.writes[0].version,g.version);
+});
