@@ -20,7 +20,7 @@ The client is plain browser JavaScript with ES modules, HTML and CSS. There is n
 | --- | --- |
 | [public/index.html](../public/index.html), [public/styles.css](../public/styles.css) | Responsive workspace, dialogs, controls and styling. |
 | [public/app.js](../public/app.js) | Main composition root: Personal UI, mode routing, microphone, review/save handlers, account/profile settings, receipt and recurring flows, cloud/store wiring. |
-| [public/access-gate.js](../public/access-gate.js) | Signed-out landing/workspace visibility, capture-phase sign-in prompts and sign-out cleanup trigger; server authorization stays separate. |
+| [public/access-gate.js](../public/access-gate.js) | Shows a neutral startup screen until Clerk resolves the session. Signed-in users enter their workspace while their profile loads. Signed-out users see the landing page. Also handles delayed or failed checks, sign-in prompts and sign-out cleanup. |
 | [public/mode.js](../public/mode.js) | Personal/Business selection, persisted mode and whole-command mode switching. |
 | [public/khata/khata-screen.js](../public/khata/khata-screen.js) | Business screen/controller: entry flow, previews, saving, collections, payouts and GST screens. |
 | [public/pay/index.html](../public/pay/index.html), [public/pay/pay.js](../public/pay/pay.js) | Separate simulated pay-link page; local demo or server-backed mock payment requests. |

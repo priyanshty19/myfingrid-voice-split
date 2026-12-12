@@ -1109,7 +1109,10 @@ async function loadProfile(event){
       const loaded=await account.profile();
       if(!account.signedIn||account.identity!==identity)return;
       profile=loaded;accountChanged();
-      if(!profile.handle)openProfile(true,event);
+      if(!profile.handle){
+        $('sharedGroupsStatus').textContent='Finish your profile to use shared groups.';
+        openProfile(true,event);
+      }
       else if($('profileDialog').open)openProfile(false,event);
     }catch(error){
       if(!account.signedIn||account.identity!==identity)return;
@@ -1122,23 +1125,29 @@ async function loadProfile(event){
   try{await run;}finally{if(profileLoading===run)profileLoading=null;}
 }
 $('retryProfile').onclick=async event=>{showProfileLoad('Loading your profile…',event,true);await loadProfile(event);};
-// Loads Clerk once; a failed load (offline, blocked) is retried by the next tap on Sign in.
+// The initial HTML and session gate agree until Clerk resolves. Profile loading is independent.
+let startupState=accountEnabled&&!signInSite?'checking':'signed-out';
+const sessionState=()=>account?(account.signedIn?'signed-in':'signed-out'):startupState;
 let accountLoading=null;
 function startAccount(){
   if(!accountEnabled||signInSite||account)return Promise.resolve();
   showAccount();
   accountLoading??=(async()=>{
+    const slow=setTimeout(()=>{
+      if(!account){startupState='delayed';accessGate.sync();}
+    },12000);
     try{
       const clerk=await loadClerk();account=createAccount({clerk});
+      showAccount();accessGate.sync();
       let wasSignedIn=account.signedIn,previousIdentity=account.identity;
       clerk.addListener?.(()=>{
         const signedIn=account.signedIn,justSignedIn=signedIn&&(!wasSignedIn||previousIdentity!==account.identity);wasSignedIn=signedIn;previousIdentity=account.identity;
         if(!signedIn){paymentQr.close();$('profileDialog').close();$('upiDialog').close();profile=null;accountChanged();}
-        else if(justSignedIn){profile=null;sharedGroups.sync();$('signInDialog').close();void loadProfile();}
+        else if(justSignedIn){profile=null;showAccount();accessGate.sync();sharedGroups.sync();$('signInDialog').close();void loadProfile();}
       });
       if(account.signedIn){$('signInDialog').close();await loadProfile();}
-    }catch(error){$('ledgerStatus').textContent=error.message;}
-    finally{accountLoading=null;showAccount();}
+    }catch(error){startupState='unavailable';accessGate.sync();$('ledgerStatus').textContent=error.message;}
+    finally{clearTimeout(slow);accountLoading=null;showAccount();}
   })();
   return accountLoading;
 }
@@ -1301,7 +1310,7 @@ const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getPr
   startVoice:(id,name)=>groupVoice.open(id,name),storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
   allowUnqualified:text=>!flow?.expense&&document.body.dataset.groupOpen!=='true'&&!state.groups.some(group=>text.toLowerCase().includes(group.name.toLowerCase()))});
 $('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
-const accessGate=createAccessGate({doc:document,signedIn:()=>Boolean(account?.signedIn),requestSignIn:event=>void openAccount(event),onLock:()=>{
+const accessGate=createAccessGate({doc:document,sessionState,requestSignIn:event=>void openAccount(event),onLock:()=>{
   groupVoice.close();aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
   for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='signInDialog')dialog.close();
 }});
