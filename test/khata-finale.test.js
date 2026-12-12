@@ -115,3 +115,67 @@ test('voice summaries separate the reporting window from today’s dues across I
   assert.deepEqual([report.from, report.to, report.day], ['2026-12-07', '2026-12-09', '2026-12-09']);
   assert.equal(report.udhaarGiven.amount, 862300);
 });
+
+test('off-script doubts, promises and future receipts stay out of the ledger', () => {
+  for (const words of [
+    'Ramesh ne 2000 na diye', 'Ramesh ne do hazaar diye na?', 'We expect to receive 500 from Ramesh',
+    'Ramesh will pay 500 tomorrow', 'Kal subah Ramesh se 300 milenge', 'It looks like we received 1000 from Ramesh',
+    'We received 500 from Ramesh right', 'Perhaps Ramesh ne 700 diye',
+  ]) {
+    const { flow } = setup();
+    assert.equal(flow.canInterpret(words), false, words);
+    assert.deepEqual(flow.submit(words), { refused: 'non-entry' }, words);
+    assert.deepEqual(flow.confirm(true), {});
+  }
+  const { flow } = setup();
+  assert.equal(flow.submit('Kal Ramesh ne 500 diye').preview, true);
+  assert.equal(flow.preview.amount, 50000);
+  assert.equal(flow.preview.request.entries[0].occurredOn, '2026-12-08');
+});
+
+test('small spoken partials survive fillers, and fractions and custom collection dates are clarified', () => {
+  const { flow, store } = setup();
+  for (const [words, amount] of [
+    ['Please collect 500 from Sharma', 50000], ['Send Sharma a payment link with only fifty', 5000], ['Sharma ko sirf pachaas ka payment link bana do', 5000],
+    ['Send Sharma a payment link, just seventy five', 7500], ['Sharma ko QR bana do', null],
+  ]) {
+    const result = flow.submit(words);
+    assert.equal(result.collect, 'sharma-traders', words);
+    assert.equal(result.amount ?? null, amount, words);
+  }
+  for (const words of ['Sharma ko aadha balance ka payment link bhejo', 'Send a link to Sharma for 50 percent']) {
+    assert.deepEqual(flow.submit(words), { question: true });
+    assert.equal(flow.question.field, 'amount');
+  }
+  for (const words of ['Send Sharma a payment link for 900 on December 15', 'Sharma ko 100 ka payment link bhejo 15 din baad due']) {
+    assert.deepEqual(flow.submit(words), {}, words);
+    assert.match(flow.message, /expire after seven days/);
+    assert.deepEqual(flow.confirm(true), {});
+    assert.equal(store.state.paymentRequests.length, 0);
+  }
+});
+
+test('IST week, month and day reports respect year rollover and refuse unsupported or conflicting windows', () => {
+  const first = '2027-01-01', now = new Date('2026-12-31T18:30:00Z'), state = seedKhata(now);
+  for (const [words, period, from, to] of [
+    ['What was the summary the day before yesterday?', 'day_before_yesterday', '2026-12-30', '2026-12-30'],
+    ['परसों का हिसाब', 'day_before_yesterday', '2026-12-30', '2026-12-30'],
+    ['Summary for last week', 'last_week', '2026-12-21', '2026-12-27'],
+    ['पिछले हफ़्ते का हिसाब', 'last_week', '2026-12-21', '2026-12-27'],
+    ['Show last month summary', 'last_month', '2026-12-01', '2026-12-31'],
+    ['पिछले महीने का हिसाब', 'last_month', '2026-12-01', '2026-12-31'],
+  ]) {
+    const flow = new KhataFlow({ store: { state }, now: () => now, language: 'en' });
+    assert.equal(flow.today, first);
+    assert.deepEqual(flow.submit(words), { summary: period }, words);
+    const report = khataSummary(state, first, { period });
+    assert.deepEqual([report.from, report.to], [from, to]);
+    assert.match(flow.message, /Currently to collect/);
+  }
+  for (const words of ['Summary for yesterday and today', 'Show the summary for November 15', 'Show last quarter summary']) {
+    const { flow } = setup();
+    assert.deepEqual(flow.submit(words), {}, words);
+    assert.match(flow.message, /Choose a report/);
+    assert.deepEqual(flow.confirm(true), {});
+  }
+});

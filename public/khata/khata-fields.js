@@ -1,14 +1,14 @@
 import { appears } from '../ai-fields.js';
 import { clean } from '../language.js';
 import { parseDue } from './due-dates.js';
-import { nonEntrySpeech, khataAmounts, methodIn, expenseLabel, prepareKhataText } from './khata-parse.js';
+import { periodOf, nonEntrySpeech, khataAmounts, methodIn, expenseLabel, prepareKhataText } from './khata-parse.js';
 import { METHODS } from './khata-domain.js';
 
 // Business mode's AI pack (plan section 5.3), shared by the server (schema, prompt, checks) and the browser (context).
 // The model only copies words; the app reads amounts, dates and methods again from those words and decides the rest.
 export const KHATA_INTENTS = ['credit_sale', 'payment_received', 'purchase_credit', 'payment_made', 'expense', 'payout_request', 'collect_request', 'reminder_request', 'summary_query', 'party_balance_query', 'reversal', 'unknown'];
 const DUE_KINDS = ['relative_days', 'relative_weeks', 'relative_months', 'day_of_month', 'month_end', 'absolute'];
-const PERIODS = ['today', 'yesterday', 'this_week', 'this_month'];
+const PERIODS = ['today', 'yesterday', 'this_week', 'this_month', 'day_before_yesterday', 'last_week', 'last_month'];
 const UNCERTAIN_FIELDS = ['intent', 'party', 'amount', 'method', 'due', 'date'];
 const text = { type: ['string', 'null'] };
 const choice = values => ({ type: ['string', 'null'], enum: [...values, null] });
@@ -90,7 +90,7 @@ export function validateKhataInterpretation(value, transcript) {
     return {
       intent: entry.intent, partyText: entry.partyText, roleText: entry.partyText ? null : entry.partyRoleText?.replace(/\s+(?:wale|wala|waale|waala|wali|waali|vale|vala)$/iu, '').toLowerCase() ?? null,
       amount, amounts: amount === null ? [] : [{ paise: amount }], method: entry.method ?? method, item: entry.itemText?.toLowerCase() ?? null, quantity: entry.quantityText,
-      reference: entry.referenceText, due, settlesAll: entry.settlesAll, period: entry.intent === 'summary_query' ? entry.period ?? 'today' : null, daysAgo: daysAgo ?? 0,
+      reference: entry.referenceText, due, settlesAll: entry.settlesAll, period: entry.intent === 'summary_query' ? periodOf(prepareKhataText(source)) : null, daysAgo: daysAgo ?? 0,
       description: entry.intent === 'expense' ? expenseLabel(source) ?? entry.itemText ?? 'Expense' : null, sourceText: source, uncertain,
     };
   });

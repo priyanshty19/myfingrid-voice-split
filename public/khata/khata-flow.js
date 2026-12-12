@@ -185,7 +185,11 @@ export class KhataFlow {
 
   advance() {
     const d = this.d;
-    if (d.intent === 'summary_query') return this.summary(d.period ?? 'today');
+    if (d.intent === 'summary_query') {
+      if (d.period) return this.summary(d.period);
+      this.reset('Choose a report for today, yesterday, the day before yesterday, this or last week, or this or last month.');
+      return {};
+    }
     // “Sharma ka QR banao”, “Ramesh ko reminder bhejo”: open the collect screen for that customer. Nothing is sent.
     if (d.intent === 'collect_request' || d.intent === 'reminder_request') {
       if (!d.partyId) { const asked = this.resolveParty(); if (asked) return asked; }
@@ -194,6 +198,10 @@ export class KhataFlow {
       }
       const party = this.party(), remind = d.intent === 'reminder_request';
       if (!['customer', 'both'].includes(party.kind)) { this.reset(`Payment links and reminders are for customers; ${party.displayName} is a ${party.kind}.`); return {}; }
+      const words = prepareKhataText(d.words);
+      if (parseDue(words) || /\b(?:tomorrow|next week|next month)\b/iu.test(words)) {
+        this.reset(`Simulated pay links expire after seven days. To request ${d.amount === null ? 'the outstanding balance' : money(d.amount)} from ${party.displayName} with that expiry, repeat the request without a date.`); return {};
+      }
       const due = outstanding(this.state, party.id, 'receivable');
       if (d.amount !== null && due === 0) { this.reset(`Nothing is due from ${party.displayName}.`); return {}; }
       if (d.amount !== null && d.amount > due) {

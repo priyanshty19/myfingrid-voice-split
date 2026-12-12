@@ -22,7 +22,18 @@ export function khataTotals(state) {
 
 // The days a spoken period covers, ending on `day`: today, yesterday, this week (from Monday) or this month.
 export function periodRange(period, day) {
-  if (period === 'yesterday') { const y = addDays(day, -1); return { from: y, to: y }; }
+  if (period === 'yesterday' || period === 'day_before_yesterday') {
+    const date = addDays(day, period === 'yesterday' ? -1 : -2);
+    return { from: date, to: date };
+  }
+  if (period === 'last_week') {
+    const lastSunday = addDays(periodRange('this_week', day).from, -1);
+    return { from: addDays(lastSunday, -6), to: lastSunday };
+  }
+  if (period === 'last_month') {
+    const lastDay = addDays(`${day.slice(0, 8)}01`, -1);
+    return { from: `${lastDay.slice(0, 8)}01`, to: lastDay };
+  }
   if (period === 'this_week') { const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7; return { from: addDays(day, -weekday), to: day }; }
   if (period === 'this_month') return { from: `${day.slice(0, 8)}01`, to: day };
   return { from: day, to: day };
@@ -67,7 +78,7 @@ export function khataSummary(state, day, { period = 'today' } = {}) {
 
 const METHOD_WORDS = { cash: 'cash', upi: 'UPI', bank: 'bank', cheque: 'cheque', card: 'card', other: 'other' };
 const HINDI_METHODS = { cash: 'कैश', upi: 'UPI', bank: 'बैंक', cheque: 'चेक', card: 'कार्ड', other: 'अन्य' };
-const WHEN = { today: ['आज', 'Today'], yesterday: ['कल', 'Yesterday'], this_week: ['इस हफ़्ते', 'This week'], this_month: ['इस महीने', 'This month'] };
+const WHEN = { today: ['आज', 'Today'], yesterday: ['कल', 'Yesterday'], this_week: ['इस हफ़्ते', 'This week'], this_month: ['इस महीने', 'This month'], day_before_yesterday: ['परसों', 'Day before yesterday'], last_week: ['पिछले हफ़्ते', 'Last week'], last_month: ['पिछले महीने', 'Last month'] };
 // A fixed template filled only from the summary numbers; no AI writes this sentence. Hindi is written in Devanagari.
 export function summarySentence(summary, language = 'hi') {
   const english = language === 'en', [hi, en] = WHEN[summary.period] ?? WHEN.today;
