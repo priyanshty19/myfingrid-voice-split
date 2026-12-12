@@ -1285,3 +1285,15 @@ All 538 automated tests, JavaScript syntax checks, the production build and Post
 An iPhone recording showed the sign-in landing page at 3.1 seconds and the signed-in Groups view by 4.6 seconds. The original HTML rendered the public landing page immediately, and workspace visibility waited for the profile request. The initial document now shows a neutral session check. Clerk's signed-in result opens the workspace immediately, and the profile loads independently. An expired or absent session opens the landing page. A slow or failed check offers Reload while groups stay hidden.
 
 All 541 automated tests, JavaScript syntax checks and the static build passed. Mobile-sized Chrome recorded each visibility transition on three cold starts with controlled authentication responses. The returning session went directly from the session check to the workspace, the guest went to the landing page, and the failed request stayed on the recovery screen. The original iPhone recording demonstrated the bug. The regression runs did not use a physical iPhone.
+
+## 12 December 2026 · Finale reliability rehearsal
+
+Started from GitHub main and the successful production deployment of `9f85596`. Replayed the failures on that revision. A ₹900 dinner plus ₹500 snacks produced one ₹900 row, invalid 120% and ₹1,200 allocations could become an equal split, and a purpose before “I paid” produced two incomplete rows. On the deployed interface the desktop sidebar, account groups and Activity used different data sources.
+
+The feature branch adds conservative intent routing, multilingual clause and amount parsing, review-scoped member mapping, active transcript edits and deterministic impact previews. The review and submission both require valid allocations for every row. Explicit percentage errors, participant ambiguity and an uncertain prior save have separate recovery paths. Voice-service discovery recovers after a temporary failure. Business now preserves partial collection amounts, refuses negated reports, and uses the requested IST reporting period.
+
+The authenticated directory includes group positions, pending receipt confirmations and recent activity in its list response. The account overview migration is read-only and additive. It was tested against an isolated Postgres 17 database. Production approval is pending. No new keys are required.
+
+The full Node suite, syntax check and build were run. Actual desktop Chrome and a 390×844 Chrome viewport used a synthetic microphone and controlled provider responses. The two-bill review, correction, denied microphone fallback, interrupted acknowledgement and stale balance refresh passed. Two isolated browser sessions also exercised recipient confirmation and converged at +₹550, ₹0 and −₹550. The desktop and phone-size Business checks verified the ₹1,000 collection flow. No physical microphone timing or new-release production transaction is asserted.
+
+See the [before-and-after evidence and rollback](SHARED_GROUPS_VERIFICATION.md), [command guide](COMMANDS.md), [two-minute demo](DEMO_SCRIPT.md) and [codebase map](CODEBASE_MAP.md).
