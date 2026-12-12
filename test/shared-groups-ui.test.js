@@ -131,8 +131,8 @@ test('a lost expense acknowledgement survives reopening the ledger and retries t
 });
 
 test('Add expense on a joined group opens editing immediately and keeps spoken entry in that group',async()=>{
-  let started=0;
-  const f=await fixture(()=>{started++;});
+  let captureGroup;
+  const f=await fixture(id=>{captureGroup=id;});
   f.setRead({groups:[{id:G,name:'Trip',version:1,members:[{id:A,profileId:A,handle:'asha',displayName:'Asha'}],invites:[]}],invitations:[]});
   await f.screen.refresh();
   const add=descendants(f.$('sharedGroupCards')).find(el=>el.textContent==='Add expense');
@@ -140,9 +140,25 @@ test('Add expense on a joined group opens editing immediately and keeps spoken e
   assert.equal(f.$('sharedLedgerTitle').textContent,'Add expense · Trip');
   assert.ok(descendants(f.$('sharedLedgerBody')).some(el=>el.tagName==='INPUT'));
   descendants(f.$('sharedLedgerBody')).find(el=>el.textContent==='Speak an expense').onclick();
-  assert.equal(started,1);
-  assert.equal(f.screen.offerVoice('I paid 100 rupees for tea split equally between everyone'),true);
+  assert.equal(captureGroup,G);
+  f.screen.reviewRecording(captureGroup,{text:'I paid 100 rupees for tea split equally between everyone'});
   assert.equal(f.$('sharedLedgerTitle').textContent,'Review expenses · Trip');
+  assert.equal(f.writes.length,0);
+  f.screen.dispose();
+});
+
+
+test('unclear audio and microphone errors reopen the selected shared expense without a write',async()=>{
+  const f=await fixture(()=>{});
+  f.setRead({groups:[{id:G,name:'Practice',version:1,members:[{id:A,profileId:A,handle:'asha'}],invites:[]}],invitations:[]});
+  await f.screen.refresh();
+  f.screen.reviewRecording(G,{text:'चाय के लिए सो रुपे'});
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Review expenses · Practice');
+  assert.ok(descendants(f.$('sharedLedgerBody')).some(el=>el.textContent==='Please provide an amount.'));
+  f.screen.reviewRecording(G,{error:'Microphone permission was denied.'});
+  assert.equal(f.$('sharedLedgerTitle').textContent,'Add expense · Practice');
+  assert.match(f.$('sharedLedgerStatus').textContent,/permission was denied/);
+  assert.ok(descendants(f.$('sharedLedgerBody')).some(el=>el.textContent==='Speak an expense'));
   assert.equal(f.writes.length,0);
   f.screen.dispose();
 });

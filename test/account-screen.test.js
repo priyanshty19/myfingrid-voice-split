@@ -20,7 +20,7 @@ async function fixture({ signedIn = false, handle = null, enabled = true, site =
   };
   const context = { $, account: null, profile: null, activeGroup: null, accountEnabled: enabled, signInSite: site, loadClerk: async () => ({ addListener(listener) { sessionListener=listener; } }), createAccount: () => account,
     document: { getElementById: $, addEventListener() {} }, createPaymentQr: () => ({ close() { calls.push('closeQr'); }, open() {} }),
-    createSharedGroups: () => ({sync(){},openCreate(){}}), createAccessGate: () => ({sync(){}}), applyMode(){}, cloudEnabled:false,
+    startPersonalCapture(){}, createSharedGroups: () => ({sync(){},openCreate(){}}), createAccessGate: () => ({sync(){}}), applyMode(){}, cloudEnabled:false,
     normalizeHandle, handleProblem, normalizeDisplayName, displayNameProblem, normalizeUpi, upiProblem,
     openDialog: node => { node.open = true; }, syncShop() {}, leaveShop: () => false, setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout,
   };

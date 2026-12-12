@@ -165,6 +165,15 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     if(draft===review&&failed.length){$('sharedUsername').value='@'+failed[0];error('Some usernames need review. Resolve each pending person, or remove a mistaken username explicitly.');}
     return true;
   }
+  function reviewRecording(groupId,{text,error:recordingError,captureNotice}){
+    const group=data.groups.find(item=>item.id===groupId);
+    if(!ready()||!ledger||!group){
+      $('sharedGroupsStatus').textContent='Refresh your shared groups to check access before adding an expense.';
+      return;
+    }
+    const notice=recordingError ? recordingError+' Enter the expense below or try speaking again.' : captureNotice;
+    ledger.open(group,text,recordingError?'entry':'expense',notice);
+  }
   // Synchronous routing lets the microphone hand off without starting the local parser/LLM too.
   function offerVoice(text){
     if(ready()&&ledger?.route(text,detailId,allowUnqualified(text)))return true;
@@ -199,6 +208,6 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     changed();error('Latest details loaded. Check this review before choosing Good to go.');
   };
   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){void refresh();ledger?.refresh();}});
-  return {sync,refresh,openCreate,cancelVoice(){voiceTurn++;},offerVoice,openInvite,openDetail,hearingNames:()=>data.groups.flatMap(g=>g.members.map(p=>[p.displayName||'',p.handle])),
+  return {sync,refresh,openCreate,cancelVoice(){voiceTurn++;},offerVoice,reviewRecording,openInvite,openDetail,hearingNames:()=>data.groups.flatMap(g=>g.members.map(p=>[p.displayName||'',p.handle])),
     dispose(){epoch++;client.cancel();if(timer!==null)stopEvery(timer);draft=null;data={groups:[],invitations:[]};render();}};
 }

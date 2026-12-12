@@ -258,6 +258,10 @@ const pageCapture=createCaptureReview({
     // Business words go to the Khata dialog, which checks its own listening ticket.
     if(appMode==='khata'){if(result.error)khata.error(result.error);else hearKhata(result.text,null,result.ticket,result.captureNotice);return;}
     if(!flow||result.ticket&&result.ticket.generation!==flow.generation)return;
+    if(flow.sharedExpenseGroup){
+      sharedGroups.reviewRecording(flow.sharedExpenseGroup,result);
+      speech.stop();flow.close();flow=null;return;
+    }
     if(!result.error&&sharedGroups.offerVoice(result.text)){speech.stop();flow?.close();flow=null;return;}
     openDialog($('expenseDialog'));
     if(result.error)speechError(result.error);else receiveWords(result.text,null,result.ticket,result.captureNotice);
@@ -428,6 +432,20 @@ $('entryGroup').addEventListener('change',()=>{
   if(flow.dirty || manualDirty || flow.pending){$('entryGroup').value=flow.groupId;flow.message=prompt('finish',language);showFlow();return;}
   flow=new WorkspaceFlow({state,groups:state.groups,contextGroup:true,groupId:$('entryGroup').value,actors,requestId:flow.requestId,language,due:dueOccurrences(state)});syncForm();showFlow();
 });
+function startPersonalCapture(groupId=null){
+  if(pageCapture.active||saving||aiRunner.busy||voiceState==='processing')return false;
+  const ready=speech.supported;
+  if(groupId&&!ready){
+    sharedGroups.reviewRecording(groupId,{error:'Voice recording is unavailable in this browser.'});
+    return false;
+  }
+  clearLiveWords();
+  if(ready)micConsent=true;
+  if(startEntry(undefined,null,!ready)===false)return false;
+  flow.sharedExpenseGroup=groupId;
+  if(ready)pageCapture.begin();
+  return startMicrophone();
+}
 bindTapToSpeak([$('addExpenseButton'),$('startVoice'),$('khataVoice')],{
   recording:()=>RECORDING.includes(voiceState),
   begin(source){
@@ -440,11 +458,7 @@ bindTapToSpeak([$('addExpenseButton'),$('startVoice'),$('khataVoice')],{
       if(!speech.supported){$('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent='Browser speech is unavailable here. Use “type an entry” below.';return false;}
       micConsent=true;const ticket=khata.prepare().ticket();pageCapture.begin();speech.start(language,ticket,{hold:true});return true;
     }
-    if(source===$('addExpenseButton')){
-      if(pageCapture.active)return false;
-      clearLiveWords();const ready=speech.supported;if(ready)micConsent=true;startEntry(undefined,null,!ready);
-      if(ready)pageCapture.begin();
-    }
+    if(source===$('addExpenseButton'))return startPersonalCapture();
     return startMicrophone();
   },
   finish(){speech.finish();}
@@ -1281,7 +1295,7 @@ $('profileDialog').addEventListener('close',()=>{
 const paymentQr=createPaymentQr({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
 $('receivePayment').onclick=event=>void paymentQr.open(event);
 const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog,
-  startVoice:()=>$('addExpenseButton').click(),storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
+  startVoice:startPersonalCapture,storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
   allowUnqualified:text=>!flow?.expense&&document.body.dataset.groupOpen!=='true'&&!state.groups.some(group=>text.toLowerCase().includes(group.name.toLowerCase()))});
 $('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
 const accessGate=createAccessGate({doc:document,signedIn:()=>Boolean(account?.signedIn),requestSignIn:event=>void openAccount(event),onLock:()=>{

@@ -22,7 +22,7 @@ export function itemFromRow(row,group) {
 
 export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid,startVoice,onSaved,storage}){
   const $=id=>doc.getElementById(id), dialog=$('sharedLedgerDialog'), body=$('sharedLedgerBody'), status=$('sharedLedgerStatus');
-  let model=null,voiceGroup=null,loading=0;
+  let model=null,loading=0;
   const el=(tag,text='')=>{const node=doc.createElement(tag);node.textContent=text;return node;};
   function button(text,action,primary=false){const b=el('button',text);b.type='button';b.className=primary?'button primary':'button';b.onclick=action;return b;}
   function field(parent,text,input){const l=el('label',text);l.className='ledger-field';l.append(input);parent.append(l);}
@@ -64,7 +64,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     const people=reviewPeople(m.group),review=m.review;
     if(m.offerMic){
       sectionTitle('Add expense · '+m.group.name);
-      m.micButton=button('Speak an expense',()=>{voiceGroup=m.group.id;close();startVoice();},true);
+      m.micButton=button('Speak an expense',()=>{close();startVoice(m.group.id);},true);
       body.append(m.micButton);
     }
     review.rows.forEach((row,index)=>{
@@ -143,7 +143,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       if(!saved.payload)body.append(button('Discard draft',()=>{clear(m);detail(m);}));
     }
     const protect=fn=>()=>{if(read(m)){status.textContent='Resume or discard the existing draft first.';return;}fn();};
-    body.append(button('Speak an expense',protect(()=>{voiceGroup=m.group.id;close();startVoice();}),true),button('Enter expense',protect(()=>start(m,[blank()]))));
+    body.append(button('Speak an expense',protect(()=>{close();startVoice(m.group.id);}),true),button('Enter expense',protect(()=>start(m,[blank()]))));
     const state={groups:[m.group],expenses:[...m.expenses.map(e=>({...e,groupId:m.group.id})),...settlementMovements(m.settlements,m.group.id)]};
     body.append(el('h3','Balances'));
     for(const p of balances(state,m.group.id))body.append(el('p','@'+p.handle+' · '+(p.net>0?'is owed '+money(p.net):p.net<0?'owes '+money(-p.net):'settled up')));
@@ -167,13 +167,12 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       body.append(button(entry.description+' · '+money(entry.amount)+' · Edit',protect(()=>start(m,[{description:entry.description,amountText:String(entry.amount/100),date:entry.date,
         payer:profile(entry.paidById),participants:entry.participants.map(profile),split:mapSplit(entry.split,profile),editId:entry.id,baseVersion:entry.revision}]))));}
   }
-  function open(group,words='',intent='ledger'){
-    voiceGroup=null;
+  function open(group,words='',intent='ledger',notice=''){
     const m={owner:getProfile()?.id,group,expenses:[],settlements:[],review:null};show(m);
     if(intent==='expense'||intent==='entry'){
       if(read(m)){start(m,null,read(m));status.textContent='Your previous draft is open. Finish or discard it before starting another.';return;}
       m.offerMic=intent==='entry';
-      start(m,m.offerMic?[blank()]:sharedExpenseRows(words,group,m.owner));return;
+      start(m,m.offerMic?[blank()]:sharedExpenseRows(words,group,m.owner));status.textContent=notice;return;
     }
     if(intent==='settle')m.settleWords=words;
     status.textContent='Loading balances…';void load(m);
@@ -183,7 +182,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     const finance=/₹|\b(?:paid|spent|expense|split|balance|owe|owes|rupaye|kharcha|diye|settle)\b|रुपये|खर्च|बकाया|हिसाब|दिए|बाँटो/iu.test(words);
     if(!finance||/\b(?:create|invite)\b|ग्रुप.*बनाओ/iu.test(words))return false;
     const available=groups();const matched=available.filter(g=>words.toLowerCase().includes(g.name.toLowerCase()));
-    const chosen=matched.length?matched:available.filter(g=>g.id===(voiceGroup||selected));voiceGroup=null;
+    const chosen=matched.length?matched:available.filter(g=>g.id===selected);
     if(!chosen.length&&!allowUnqualified||!available.length)return false;
     const options=chosen.length?chosen:available;
     const kind=/\b(?:settle|repay|reimburse)\b|चुकाना|निपटाना/iu.test(words)?'settle':/\b(?:balances?|owe|owes)\b|बकाया|हिसाब/iu.test(words)?'ledger':'expense';
@@ -191,5 +190,5 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     else {const m={owner:getProfile().id,group:{name:'Choose a shared group'}};show(m);for(const g of options)body.append(button(g.name,()=>open(g,words,kind)));}
     return true;
   }
-  return {open,route,reset(){payments.hideQr();voiceGroup=null;model=null;dialog.close();},refresh(){if(model&&!model.review&&!model.payment&&!model.saving&&model.group.id&&dialog.open)void load(model);}};
+  return {open,route,reset(){payments.hideQr();model=null;dialog.close();},refresh(){if(model&&!model.review&&!model.payment&&!model.saving&&model.group.id&&dialog.open)void load(model);}};
 }
