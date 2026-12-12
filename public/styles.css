@@ -632,3 +632,6 @@ body[data-shop-role="staff"] #payeeForm, body[data-shop-role="staff"] #gstForm, 
 #sharedLedgerBody label { overflow-wrap: anywhere; }
 #sharedLedgerBody label input[type=checkbox] { width: auto; min-height: auto; }
 #sharedLedgerBody input:not([type=checkbox]), #sharedLedgerBody select { width: 100%; min-width: 0; }
+
+#speakSharedDetail { margin-bottom: .75rem; }
+#groupVoiceForm:not([hidden]) { display: grid; gap: .65rem; }

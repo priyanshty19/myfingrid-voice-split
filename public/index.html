@@ -156,12 +156,19 @@
   </dialog>
   <dialog id="sharedDetailDialog" aria-labelledby="sharedDetailTitle">
     <div class="dialog-heading"><div><p class="eyebrow">SHARED GROUP</p><h2 id="sharedDetailTitle"></h2></div><button id="closeSharedDetail" class="icon-button" type="button" aria-label="Close shared group details">×</button></div>
-    <div class="shared-card-actions"><button id="addSharedExpense" class="button primary" type="button">Add expense</button>
+    <button id="speakSharedDetail" class="button primary full" type="button">Speak in this group</button>
+    <div class="shared-card-actions"><button id="addSharedExpense" class="button" type="button">Add expense</button>
     <button id="openSharedLedger" class="button" type="button">Expenses and balances</button></div>
     <h3>Members</h3><ul id="sharedDetailMembers" class="shared-member-list"></ul>
     <h3>Invited</h3><ul id="sharedDetailInvites" class="shared-member-list"></ul>
     <button id="inviteSharedPeople" class="button primary full" type="button">Invite by username</button>
     <p id="sharedDetailError" class="field-hint" role="alert"></p>
+  </dialog>
+  <dialog id="sharedVoiceDialog" aria-labelledby="groupVoiceTitle">
+    <div class="dialog-heading"><div><p class="eyebrow">Group voice</p><h2 id="groupVoiceTitle"></h2></div><button id="closeGroupVoice" class="icon-button" type="button" aria-label="Cancel and return to group">×</button></div>
+    <p id="groupVoiceStatus" class="field-hint" role="status"></p>
+    <div id="groupVoiceControls" class="shared-actions"><button id="stopGroupVoice" class="button primary" type="button">Stop and review</button><button id="typeGroupVoice" class="text-button" type="button">Type instead</button></div>
+    <form id="groupVoiceForm" hidden><label for="groupVoiceCommand">What would you like to do?</label><textarea id="groupVoiceCommand" rows="3" maxlength="800" required></textarea><button class="button primary full" type="submit">Review</button></form>
   </dialog>
   <dialog id="sharedLedgerDialog" aria-labelledby="sharedLedgerTitle">
     <div class="dialog-heading"><h2 id="sharedLedgerTitle">Expenses and balances</h2><button id="closeSharedLedger" class="icon-button" type="button" aria-label="Close ledger">×</button></div>

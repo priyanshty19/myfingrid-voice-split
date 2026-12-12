@@ -19,6 +19,12 @@ export function stripGroupIntro(text,groupName) {
   }
   return words;
 }
+// “In Trip North” addresses the full name even when the account also has a group named Trip.
+export function addressedGroups(text, groups) {
+  const matches = groups.filter(group => stripGroupIntro(text, group.name) !== text.trim());
+  const longest = Math.max(0, ...matches.map(group => group.name.length));
+  return matches.filter(group => group.name.length === longest);
+}
 // Draft selections use profile IDs. Acceptance creates a new membership ID but keeps the person's profile ID.
 export function sharedExpenseRows(text,group,actor) {
   const people=reviewPeople(group);

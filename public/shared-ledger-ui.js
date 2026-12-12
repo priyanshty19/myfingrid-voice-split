@@ -2,7 +2,7 @@ import {createSettlementControls,settlementMovements} from './shared-settlement-
 import {amountsIn,parseMoney} from './numbers.js';
 import {balances,money,simplifyBalances,splitEqual,today,validateDraft} from './domain.js';
 import {receivedPayment} from './shared-receipt-voice.js';
-import {reviewPeople,sharedExpenseRows,stripGroupIntro} from './shared-expense-voice.js';
+import {addressedGroups,reviewPeople,sharedExpenseRows,stripGroupIntro} from './shared-expense-voice.js';
 
 const label=p=>(p.displayName?p.displayName+' · ':'')+'@'+p.handle+(p.pending?' (invited)':'');
 const blank=()=>({description:'',amountText:'',payer:'',participants:[],split:null,date:today(),issue:''});
@@ -188,10 +188,14 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     if(intent==='settle')m.settleWords=words;
     status.textContent='Loading balances…';void load(m);
   }
-  function route(words,selected=null,allowUnqualified=false){
+  function route(words,selected=null,allowUnqualified=false,notice=''){
     if(!getProfile()?.id||/\b(?:private|local|device) group\b|निजी ग्रुप/iu.test(words))return false;
-    const finance=/₹|\b(?:paid|spent|expense|split|balance|owe|owes|rupaye|kharcha|diye|settle)\b|रुपये|खर्च|बकाया|हिसाब|दिए|बाँटो/iu.test(words);
-    const available=groups();const matched=available.filter(g=>words.toLowerCase().includes(g.name.toLowerCase()));
+    const finance=/₹|\b(?:paid|spent|expenses?|split|balances?|owe|owes|rupaye|kharcha|diye|settle|repay|reimburse)\b|रुपये|खर्च|बकाया|हिसाब|दिए|बाँटो/iu.test(words);
+    const available=groups();
+    const selectedGroup=selected&&available.find(group=>group.id===selected);
+    if(selected&&!selectedGroup)return false;
+    const addressed=selectedGroup?[selectedGroup]:addressedGroups(words,available);
+    const matched=addressed.length?addressed:available.filter(g=>words.toLowerCase().includes(g.name.toLowerCase()));
     const isReceipt=receivedPayment(words)||matched.some(group=>receivedPayment(stripGroupIntro(words,group.name)));
     if(!(finance||isReceipt)||/\b(?:create|invite)\b|ग्रुप.*बनाओ/iu.test(words))return false;
     if(isReceipt&&allowUnqualified&&!available.length){
@@ -199,11 +203,10 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       status.textContent='Open a joined shared group to check its reported payments.';
       body.append(button('Back to groups',close));return true;
     }
-    const chosen=matched.length?matched:available.filter(g=>g.id===selected);
-    if(!chosen.length&&!allowUnqualified||!available.length)return false;
-    const options=chosen.length?chosen:available;
+    if(!matched.length&&!allowUnqualified||!available.length)return false;
+    const options=matched.length?matched:available;
     const kind=isReceipt?'receipt':/\b(?:settle|repay|reimburse)\b|चुकाना|निपटाना/iu.test(words)?'settle':/\b(?:balances?|owe|owes)\b|बकाया|हिसाब/iu.test(words)?'ledger':'expense';
-    if(options.length===1)open(options[0],words,kind);
+    if(options.length===1)open(options[0],words,kind,notice);
     else {const m={owner:getProfile().id,group:{name:'Choose a shared group'}};show(m);for(const g of options)body.append(button(g.name,()=>open(g,words,kind)));}
     return true;
   }

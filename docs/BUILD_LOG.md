@@ -1273,3 +1273,9 @@ An iPhone recording showed a pending incoming report in a shared group. Starting
 Shared capture now displays the selected group while listening. “Kabir gave me 1000 rupees” opens a receipt review with the signed-in member as recipient. The review also handles Hindi, Hinglish and typed commands. It lists incoming pending reports and lets the recipient correct the payer and amount. Confirmation is available for an exact match. A self-reference, an unknown payer or a different amount cannot confirm another report.
 
 All 535 Node tests, syntax checks, the static build and isolated PostgreSQL 17 tests passed. The receipt regression reproduces the same-account ₹1,000 example against a pending ₹50 report. It verifies that changing both details enables confirmation and that a double tap submits the matching report once.
+
+## 12 December 2026 — keep voice in the open group
+
+The iPhone recording showed the group closing when its microphone started. Scoped captures previously reused the home composer, and membership routing also read the ID from a dialog that could already have closed. Voice now opens directly in a named group dialog. A denied microphone can switch to typing there. Recording, reviewing, cancelling and returning to the group preserve its identity. A private group also keeps its destination when an expense ends with a phrase such as “in cash.”
+
+All 538 automated tests, JavaScript syntax checks, the production build and PostgreSQL permission and concurrency tests passed locally. In mobile-sized Chrome with two fictional groups and simulated recognition, “I paid 100 rupees for Tennis” opened an expense review in Practice, where recording started. Closing the review and typing “show balances” reopened Practice balances. No ledger write was made. Physical iPhone audio was not exercised in this check.
