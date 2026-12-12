@@ -10,7 +10,17 @@ export function reviewPeople(group) {
 export function sharedExpenseRows(text,group,actor) {
   const people=reviewPeople(group);
   const aliases=new Map();
-  let words=spokenHandles(String(text));
+  const escape=s=>s.replace(/[.*+?^$\{}()|[\]\\]/gu,'\\$&');
+  let words=String(text).trim();
+  if (group.name?.trim()) {
+    const name = escape(group.name.trim());
+    const english = '(?:in\\s+(?:(?:the\\s+)?group\\s+)?|for\\s+(?:the\\s+)?group\\s+)' + name;
+    const hindi = name + '\\s+(?:(?:group|ग्रुप)\\s+)?(?:mein|me|में)';
+    const separator = '[\\s,:;.!?।]';
+    const address = new RegExp('^(?:' + english + '|' + hindi + ')(?=' + separator + '|$)' + separator + '*', 'iu');
+    words = words.replace(address, '');
+  }
+  words=spokenHandles(words);
   let prefix='Accountperson';
   while(words.toLowerCase().includes(prefix.toLowerCase()))prefix+='x';
   const token=i=>prefix+String.fromCharCode(97+i);
@@ -23,7 +33,6 @@ export function sharedExpenseRows(text,group,actor) {
     }
     return {id:p.profileId,name:token(i)};
   });
-  const escape=s=>s.replace(/[.*+?^$\{}()|[\]\\]/gu,'\\$&');
   if(people.length) {
     const names=[...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|');
     words=words.replace(new RegExp('(?<![@\\p{L}\\p{M}\\d_])(?:'+names+')(?![\\p{L}\\p{M}\\d_])','giu'),name=>{

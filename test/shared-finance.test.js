@@ -53,3 +53,14 @@ test('two transcribed Hindi and Hinglish bills keep their own payers and partici
     assert.deepEqual(items.map(i=>i.participants),[group.members.map(m=>m.id),group.members.slice(1).map(m=>m.id)]);
   }
 });
+
+test('naming the selected group before a bill never creates an empty expense', () => {
+  const named = {...group, name: 'Trip (2)'};
+  const bill = 'I paid 100 rupees for tea, split equally between @priyansh and @piyush.';
+  for (const intro of ['In Trip (2), ', 'For the group Trip (2): ', 'Trip (2) group mein, ', 'Trip (2) ग्रुप में, ']) {
+    assert.deepEqual(sharedExpenseRows(intro + bill, named, actor), sharedExpenseRows(bill, named, actor));
+  }
+  assert.deepEqual(sharedExpenseRows('In Trip (2), ' + story, named, actor), sharedExpenseRows(story, named, actor));
+  const [row] = sharedExpenseRows('I paid 100 rupees for Trip (2) tickets, split equally between everyone', named, actor);
+  assert.match(row.description, /Trip \(2\) tickets/i);
+});
