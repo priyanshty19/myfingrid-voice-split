@@ -2,12 +2,14 @@ import {numberToken, parseMoney} from './numbers.js';
 import {today} from './domain.js';
 
 const moneyRun=String.raw`(?:(?:₹|rs\.?|inr)\s*)?(?!and\b)${numberToken}(?:[ -]+(?!and\b)${numberToken}|\s+and\s+${numberToken})*(?:\s+(?:rupees?|rupaye|रुपये|रुपए))?`;
-const words=String.raw`[\p{L}\p{M}@_]+(?:\s+[\p{L}\p{M}_]+){0,2}`;
+const word=String.raw`(?!(?:and|then|aur|for|split|between|with|of|the)\b|और(?=\s))[\p{L}\p{M}@_]+`;
+const words=String.raw`${word}(?:\s+${word}){0,2}`;
 const englishPayer=String.raw`(?:${words})\s+(?:paid|spent|covered)\b`;
 const payer=String.raw`(?:${englishPayer}|(?:${words})\s+(?:ne\b|ने(?=\s))|maine\b|मैंने)`;
 const separators=String.raw`(?:[.!?।;,]\s*|\s+(?:and(?: then)?|then|aur|और|फिर)\s+)`;
 const moneyAnywhere=new RegExp(String.raw`(?<![\p{L}\p{N}@_])${moneyRun}`,'iu');
-const paidClause=new RegExp(String.raw`^(?:${englishPayer}\s+(?:for\s+)?(?=${moneyRun})|(?:${words}\s+(?:ne|ने)|maine|मैंने)\s+[^.!?।;]*?(?:diye|diya|दिए|दिये|दिया|kharch|खर्च|bharwaya))`,'iu');
+const paidClause=new RegExp(String.raw`^(?:${englishPayer}\s+(?=${moneyRun}|for\s+[^.!?।;,]+?(?:worth|costs?|₹|rupaye|rupees?)\s*(?=${moneyRun}))|(?:${words}\s+(?:ne|ने)|maine|मैंने)\s+[^.!?।;]*?(?:diye|diya|दिए|दिये|दिया|kharch|खर्च|bharwaya))`,'iu');
+const hasScope=/\b(?:split|share|divide|between|among|across|with|owes?|pays?|except|excluding|including|each|rest|ratio)\b|%/iu;
 const trailingScope=/[,;.]?\s*(?:split|divide|share)\s+(?:(?:them|both|it|that)\s+)?(?:equally\s+|evenly\s+)?(?:between|among|across|with)\s+[^.!?।;]+[.!?।]?$/iu;
 
 function segmentPayers(text,tokenPrefix){
@@ -31,13 +33,14 @@ export function expenseClauses(text,tokenPrefix){
   const who=clause=>clause.match(new RegExp('^('+englishPayer+')\\s+','iu'))?.[1].toLowerCase();
   const commonScope=clauses.at(-1).match(trailingScope)?.[0];
   if(commonScope&&clauses.length>1&&who(clauses[0])&&clauses.every(c=>who(c)===who(clauses[0]))){
-    for(let i=0;i<clauses.length-1;i++)if(!/\b(?:split|with|between|among|owes?|pays?|except|including)\b|%/iu.test(clauses[i]))clauses[i]+=' '+commonScope;
+    for(let i=0;i<clauses.length-1;i++)if(!hasScope.test(clauses[i]))clauses[i]+=' '+commonScope;
   }
   return clauses.flatMap(clause=>{
-    const boundary=new RegExp(String.raw`(?:,(?!\d)\s*(?:and\s+)?|\s+(?:and(?: then)?|plus|then|aur|और)\s+|\s+(?=[₹\d]))(?=${moneyRun}\s+(?:for|on)\s+)`,'giu');
+    const boundary=new RegExp(String.raw`(?:,(?!\d)\s*(?:and\s+)?|\s+(?:and(?: then)?|as well as|plus|then|aur|और)\s+|\s+(?=[₹\d]))(?=(${moneyRun})\s+(?:for|on)\s+)`,'giu');
     const fragments=[];
     let start=0;
     for(const match of clause.matchAll(boundary)){
+      try{parseMoney(match[1]);}catch{continue;}
       const earlier=clause.slice(start,match.index);
       if(!moneyAnywhere.test(earlier)||/(?:₹|\brs\.?|\binr|\band|\bplus|\bor|\bya|या)\s*$/iu.test(earlier))continue;
       fragments.push(earlier);start=match.index+match[0].length;
@@ -46,7 +49,7 @@ export function expenseClauses(text,tokenPrefix){
     const who=fragments[0].match(new RegExp('^('+englishPayer+')\\s+','iu'));
     if(fragments.length===1||!who||!moneyAnywhere.test(fragments[0]))return [clause];
     const scope=fragments.at(-1).match(trailingScope)?.[0]||'';
-    return fragments.map((f,i)=>(i?who[1]+' ':'')+f+(i<fragments.length-1&&!trailingScope.test(f)?' '+scope:''));
+    return fragments.map((f,i)=>(i?who[1]+' ':'')+f+(i<fragments.length-1&&!hasScope.test(f)?' '+scope:''));
   });
 }
 

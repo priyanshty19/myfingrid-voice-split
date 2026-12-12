@@ -147,3 +147,29 @@ test('alternative totals keep the known purpose and payer for correction',()=>{
   assert.match(row.needsClarification,/900, 950/);assert.equal(row.payer,speaker.profileId);assert.equal(row.description,'tickets');
   assert.throws(()=>submit([row]));
 });
+test('quantities and headcounts next to the expense never become independent bills',()=>{
+  const batch=submit(rows('I paid 900 for the group of 3 and 500 for tea split between everyone'));
+  assert.deepEqual(batch.map(i=>i.amount),[90000,50000]);
+  const [pizza]=submit(rows('I paid 250 for 2 pizzas yesterday. Split between Piyush and me.'));
+  assert.equal(pizza.amount,25000);
+  assert.equal(pizza.date,today(new Date(Date.now()-86400000)));
+});
+test('a conjunction ending a participant list is distinct from a new payer',()=>{
+  const batch=submit(rows('Priyansh paid 900 for dinner split between Piyush and Priyansh and I paid 500 for Uber split between me and Shivam'));
+  assert.deepEqual(batch.map(e=>e.participants),[[second.id,speaker.id],[speaker.id,third.id]]);
+});
+test('a later everyone scope cannot extend an earlier explicit exact split',()=>{
+  const batch=submit(rows('I paid 900 for dinner, Piyush owes 450 and I owe the rest and 500 for snacks split equally between everyone'));
+  assert.deepEqual(batch.map(e=>e.participants),[[second.id,speaker.id],group.members.map(m=>m.id)]);
+});
+test('expenses can put the amount after the purpose, and a companion alone is insufficient to allocate a bill',()=>{
+  const draft=rows('Priyansh paid 900 rupees for tennis with Piyush. Piyush paid for tea worth 100, split equally between Shivam and me.');
+  assert.deepEqual(draft.map(r=>r.amountText),['900','100']);
+  assert.deepEqual(draft[0].participants,[]);
+  assert.equal(draft[1].payer,second.profileId);
+  assert.deepEqual(draft[1].participants,[third.profileId,speaker.profileId]);assert.throws(()=>submit(draft));
+});
+test('an unallocated spoken amount after plus is retained for clarification',()=>{
+  const [draft]=rows('I paid 900 for tea plus five hundred snacks split equally between everyone');
+  assert.match(draft.needsClarification,/900, five hundred/);assert.throws(()=>submit([draft]));
+});

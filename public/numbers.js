@@ -137,9 +137,12 @@ export function sharedTotal(text) {
   }
   let rest=value;
   for(const match of [...matches].reverse())rest=rest.slice(0,match.index)+' ; '+rest.slice(match.end);
+  // Counts attached to an item or roster describe the bill, not another charge.
+  const quantity=new RegExp(String.raw`\bfor\s+(?:the\s+)?${amountRun}\s+(?!for\b|on\b|rupees?\b)[\p{L}\p{M}]+`,'giu');
+  rest=rest.replace(quantity,' ').replace(/\b(?:group|party|team) of \d+\b/giu,' ');
   rest=rest.replace(/\ball\s+(?:\d+|two|three|four|five)\s+of\s+us\b|\b\d+\s+(?:people|persons?|members?|tickets?|items?|nights?|days?|units?|km)\b/giu,' ');
   const remaining=[...rest.matchAll(/(?<![\p{L}\p{M}\p{N}_@])\d+(?:[,.]\d+)*(?![\p{L}\p{M}\p{N}_])/gu)].map(m=>m[0]);
-  const spoken=new RegExp('(?:\\band|\\baur|और)\\s+('+amountRun+')(?=\\s*(?:[.,!?।;]|$))','giu');
+  const spoken=new RegExp('(?:\\band|\\bplus|\\baur|और)\\s+((?!and\\b)'+amountRun+')','giu');
   for(const m of rest.matchAll(spoken))if(!/\d/u.test(m[1]))remaining.push(m[1]);
   const values=matches.map(m=>m.raw.replace(/,+$/u,''));
   if(values.length>1||remaining.length&&values.length){
