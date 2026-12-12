@@ -637,3 +637,15 @@ body[data-shop-role="staff"] #payeeForm, body[data-shop-role="staff"] #gstForm, 
 
 #speakSharedDetail { margin-bottom: .75rem; }
 #groupVoiceForm:not([hidden]) { display: grid; gap: .65rem; }
+
+#ledgerStatus:empty { display:none; }
+#sharedOverview { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; margin:1rem 0; }
+#sharedOverview > div { border-block-start:1px solid var(--line); padding-block:.65rem; min-width:0; }
+#sharedOverview dt { color:var(--muted); font-size:.82rem; }
+#sharedOverview dd { margin:.25rem 0 0; font-weight:700; overflow-wrap:anywhere; }
+:is(#sharedRecent,#sharedActivity) .activity-row { width:100%; text-align:start; overflow-wrap:anywhere; }
+#groups .group-nav { overflow-wrap:anywhere; }
+#sharedLedgerBody .ledger-summary { display:grid; gap:.4rem; }
+#sharedLedgerBody .ledger-summary :is(p,strong) { margin:0; }
+#sharedLedgerBody fieldset[aria-invalid="true"] { border-color:#926822; }
+#sharedLedgerBody textarea { width:100%; min-height:6rem; }

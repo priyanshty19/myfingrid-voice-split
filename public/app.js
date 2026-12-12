@@ -94,7 +94,6 @@ function render(group) {
   $('groupInitial').textContent = group.name[0];
   $('groupMeta').textContent = `${group.members.length} members · ${group.id.startsWith('group-')?'Private group':'Fictional group'}`;
   $('groupType').textContent = group.type === 'business' ? 'Business' : 'Personal';
-  for (const button of $('groups').children) button.setAttribute('aria-current', String(button.dataset.group === group.id));
   $('simplifyDetails').hidden=Boolean(snapshot.error || ledgerChanged);
   $('simplifyGroup').textContent=`Suggested payments · ${group.name}`;
   const payments=simplifyBalances(state,group.id),me=actors.get(group.id);
@@ -148,13 +147,8 @@ function render(group) {
   renderRecurring(group);
 }
 function renderLists() {
-  $('groups').replaceChildren(); $('groupCards').replaceChildren(); $('activityList').replaceChildren();
-  $('groupCount').textContent = String(state.groups.length);
+  $('groupCards').replaceChildren(); $('activityList').replaceChildren();
   for (const group of state.groups) {
-    const button = element('button', '', 'group-nav'); button.type='button'; button.dataset.group=group.id;
-    const info=element('span',''); info.append(element('strong',group.name),element('small',`${group.members.length} members`));
-    button.append(element('span',group.name[0],'nav-icon'),info);
-    button.addEventListener('click',()=>{showView('groups');render(group);}); $('groups').append(button);
     const card=element('button','','directory-group'); card.type='button';
     const label=element('span','','directory-info');label.append(element('strong',group.name),element('small',`${group.members.length} members · ${group.type}`));
     const net=balances(state,group.id).find(m=>m.id===actors.get(group.id))?.net;
@@ -197,9 +191,8 @@ function refresh() {
   document.body.dataset.groupOpen=wasOpen;
   if(document.body.dataset.view==='groups'&&wasOpen!=='true'){
     $('pageTitle').textContent='Your groups';
-    for(const button of $('groups').children)button.setAttribute('aria-current','false');
   }
-  $('ledgerStatus').textContent=snapshot.error || (cloudEnabled?'Fictional people · Saved here with a private guest cloud backup.':'Fictional people · Confirmed entries saved only on this device.');
+  $('ledgerStatus').textContent=snapshot.error || '';
   $('reloadLedger').hidden=!snapshot.error;
 }
 function showView(view) {
@@ -209,7 +202,7 @@ function showView(view) {
   $('groupsTab').setAttribute('aria-current',view==='groups'?'page':'false');
   $('activityTab').setAttribute('aria-current',view==='activity'?'page':'false');
 }
-function showGroups(){showView('groups');document.body.dataset.groupOpen='false';$('pageTitle').textContent='Your groups';for(const button of $('groups').children)button.setAttribute('aria-current','false');}
+function showGroups(){showView('groups');document.body.dataset.groupOpen='false';$('pageTitle').textContent='Your groups';}
 function attribution(expense,group) {
   const name=id=>memberName(group.members.find(m=>m.id===id));
   return `Added by ${expense.createdById?name(expense.createdById):'not recorded'}${expense.updatedById?` · Corrected by ${name(expense.updatedById)}`:''}`;
@@ -244,7 +237,7 @@ const aiRunner=createAIRunner({client:aiClient,currentFlow:()=>flow,onAction:han
   onNotice:message=>{$('aiInterpretationStatus').textContent=message;},
   onBusy(active){if(!flow)return;showFlow();if(active)$('assistantText').textContent='Understanding your words…';else if(flow.phase==='preview')$(flow.batch?'confirmBatch':'confirmExpense').focus({preventScroll:true});}
 });
-void aiClient.enabled().then(enabled=>{$('aiAvailability').textContent=enabled?'Groq interpretation configured. Words and relevant group/member names are sent for interpretation.':'Groq key not set. Rule-based and manual entry remain available.';});
+void aiClient.availability().then(enabled=>{$('aiAvailability').textContent=enabled?'Groq interpretation configured. Words and relevant group/member names are sent for interpretation.':enabled===false?'Groq key not set. Rule-based and manual entry remain available.':'Could not check AI availability. Try speaking again or type your entry.';});
 function offerWorkspaceVoice(text){
   // A private group has its own membership and cannot hand its command to a shared ledger.
   return !flow?.contextGroup&&!flow?.expense&&sharedGroups.offerVoice(text);
@@ -403,11 +396,21 @@ function handle(action={}) {
 }
 function startEntry(event, expense=null,showDialog=true) {
   if(!account?.signedIn){void openAccount(event);return false;}
+  const privateContext=expense||document.body.dataset.view==='groups'&&document.body.dataset.groupOpen==='true';
+  if(!privateContext&&!sharedGroups.listed){
+    if(!profile?.handle){void openAccount(event);return false;}
+    $('pageVoiceStatus').hidden=false;
+    $('pageVoiceStatus').textContent='Checking your shared groups. When they load, tap again to start.';
+    void sharedGroups.refresh().then(()=>{
+      if(account?.signedIn)$('pageVoiceStatus').textContent=sharedGroups.listed?'Shared groups ready. Tap to speak or type your command.':'Shared groups could not load. Tap Refresh and try again.';
+    });
+    return false;
+  }
   sharedGroups.cancelVoice();aiRunner.cancel();$('aiInterpretationStatus').textContent='';
   entryRaw=snapshot.raw;manualDirty=false;draft=null;editingPreview=false;
   flow=new WorkspaceFlow({state,groups:state.groups,contextGroup:document.body.dataset.view==='groups'&&document.body.dataset.groupOpen==='true',groupId:expense?.groupId || activeGroup.id,actors,requestId:crypto.randomUUID(),expense,language,due:expense?[]:dueOccurrences(state)});
   delete $('expenseDialog').dataset.previousPhase;
-  $('composerSafety').textContent=cloudEnabled?'Fictional members · Saved here with private cloud backup.':'Fictional members · Saved only on this device.';
+  $('composerSafety').textContent=privateContext?(cloudEnabled?'Private device group · Guest backup enabled.':'Private device group · Saved on this device.'):'Review your command before saving.';
   $('composerHeading').textContent=expense?'Correct expense':'What would you like to do?';$('composerGroup').textContent='INR · Smart split';
   $('entryGroup').replaceChildren(...state.groups.map(g=>{const o=element('option',g.name);o.value=g.id;return o;}));
   $('entryGroup').value=flow.groupId;$('entryGroup').disabled=Boolean(expense);
@@ -416,7 +419,7 @@ function startEntry(event, expense=null,showDialog=true) {
   $('voiceStatus').textContent=speech.supported?'Tap, wait for “Speak now”, speak, then tap again.':'Browser speech unavailable. Type or use device dictation.';
   if(showDialog)openDialog($('expenseDialog'),event);
 }
-$('typeCommand').onclick=event=>{if(appMode==='khata'){khata.open(event);$('khataWords').focus();return;}startEntry(event);$('transcript').focus();};
+$('typeCommand').onclick=event=>{if(appMode==='khata'){khata.open(event);$('khataWords').focus();return;}if(startEntry(event)!==false)$('transcript').focus();};
 $('khataType').onclick=event=>{khata.open(event);$('khataWords').focus();};
 function switchMember(){
   flow.mode='expense';speech.stop();flow.invalidate();
@@ -1141,7 +1144,11 @@ function startAccount(){
       showAccount();accessGate.sync();
       let wasSignedIn=account.signedIn,previousIdentity=account.identity;
       clerk.addListener?.(()=>{
-        const signedIn=account.signedIn,justSignedIn=signedIn&&(!wasSignedIn||previousIdentity!==account.identity);wasSignedIn=signedIn;previousIdentity=account.identity;
+        const signedIn=account.signedIn;
+        const switched=signedIn&&wasSignedIn&&previousIdentity!==account.identity;
+        const justSignedIn=signedIn&&(!wasSignedIn||switched);
+        wasSignedIn=signedIn;previousIdentity=account.identity;
+        if(switched)closeAccountWorkspace();
         if(!signedIn){paymentQr.close();$('profileDialog').close();$('upiDialog').close();profile=null;accountChanged();}
         else if(justSignedIn){profile=null;showAccount();accessGate.sync();sharedGroups.sync();$('signInDialog').close();void loadProfile();}
       });
@@ -1217,7 +1224,7 @@ function openProfile(onboarding,event){
   $('profileName').value=profile?.displayName??'';$('profileHandle').value=profile?.handle??'';
   $('profileError').textContent='';$('profileHandle').required=onboarding;$('profileSave').textContent=onboarding?'Start using Voice Split':'Save profile';
   $('onboardingUpiRow').hidden=!onboarding;$('onboardingUpiInput').value='';$('receivePayment').hidden=true;
-  $('profileNameRow').hidden=onboarding;
+  $('profileNameRow').hidden=false;
   $('upiRow').hidden=onboarding;if(!onboarding)void showUpi();
   openDialog($('profileDialog'),event);(onboarding||!profile?.handle?$('profileHandle'):$('profileName')).focus();
 }
@@ -1242,7 +1249,7 @@ $('profileForm').onsubmit=async event=>{
     return profile;
   },$('profileError'));
   if(!saved){if(field==='handle')$('profileHandle').focus();return;}
-  profile=saved;$('profileDialog').close();$('ledgerStatus').textContent='Profile saved.';accountChanged();
+  profile=saved;void sharedGroups.refresh?.();$('profileDialog').close();$('ledgerStatus').textContent='Profile saved.';accountChanged();
 };
 $('signOut').onclick=async()=>{
   if(await busy($('profileForm'),async()=>{await account.signOut();return true;},$('profileError'))!==true)return;
@@ -1307,11 +1314,12 @@ $('profileDialog').addEventListener('close',()=>{
 const paymentQr=createPaymentQr({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog});
 $('receivePayment').onclick=event=>void paymentQr.open(event);
 const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getProfile:()=>profile,openDialog,
-  startVoice:(id,name)=>groupVoice.open(id,name),storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
+  startVoice:(id,name,callbacks)=>groupVoice.open(id,name,callbacks),storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},
   allowUnqualified:text=>!flow?.expense&&document.body.dataset.groupOpen!=='true'&&!state.groups.some(group=>text.toLowerCase().includes(group.name.toLowerCase()))});
 $('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
-const accessGate=createAccessGate({doc:document,sessionState,requestSignIn:event=>void openAccount(event),onLock:()=>{
+function closeAccountWorkspace(){
   groupVoice.close();aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
   for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='signInDialog')dialog.close();
-}});
+}
+const accessGate=createAccessGate({doc:document,sessionState,requestSignIn:event=>void openAccount(event),onLock:closeAccountWorkspace});
 void startAccount();

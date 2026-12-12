@@ -1,3 +1,4 @@
+import {money} from './domain.js';
 import {createSharedLedger} from './shared-ledger-ui.js';
 import {createSharedGroupsClient} from './shared-groups-client.js';
 import {exactHandle,sharedGroupName,sharedRequest} from './shared-group-rules.js';
@@ -7,7 +8,7 @@ const personLabel=person=>`${person.displayName||'Member'} · @${person.handle}`
 // Account groups never enter the device/anonymous ledger or its persona selection.
 export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher=fetch,uuid=()=>crypto.randomUUID(),every=setInterval,stopEvery=clearInterval,startVoice,allowUnqualified=()=>false,storage}){
   const $=id=>doc.getElementById(id),client=createSharedGroupsClient({getAccount,getProfile,fetcher});
-  let owner=null,epoch=0,data={groups:[],invitations:[]},refreshing=null,draft=null,lookupTurn=0,voiceTurn=0,detailId=null,timer=null;
+  let listed=false,owner=null,epoch=0,data={groups:[],invitations:[]},refreshing=null,draft=null,lookupTurn=0,voiceTurn=0,detailId=null,timer=null;
   const ledger=startVoice?createSharedLedger({doc,client,getProfile,groups:()=>data.groups,openDialog,uuid,startVoice,storage,onSaved:refresh}):null;
   function node(tag,text,css){const el=doc.createElement(tag);el.textContent=text;if(css)el.className=css;return el;}
   function button(text,action,css='button'){const el=node('button',text,css);el.type='button';el.onclick=action;return el;}
@@ -21,8 +22,46 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     $('sharedReviewStatus').textContent=draft?.kind==='create'?`You join as @${getProfile()?.handle}. ${draft.people.length} invitation${draft.people.length===1?'':'s'} will be sent. No expense is saved.`:draft?.kind==='invite'?`${draft.people.length} invitation${draft.people.length===1?'':'s'} to review.`:'';
   }
   function render(){
+    $('groupCount').textContent=listed?String(data.groups.length):'';
+    $('groups').replaceChildren(...data.groups.map(group=>button(group.name,()=>openDetail(group.id),'group-nav')));
+    const positions=data.positions;
+    const totals=$('sharedOverview');totals.replaceChildren();
+    totals.hidden=!positions||!data.groups.length;
+    if(!totals.hidden){
+      const values=Object.values(positions);
+      for(const [title,value] of [
+        ['You are owed',money(values.reduce((sum,p)=>sum+Math.max(0,p.net),0))],
+        ['You owe',money(values.reduce((sum,p)=>sum+Math.max(0,-p.net),0))],
+        ['To confirm',String(values.reduce((sum,p)=>sum+p.pending,0))]
+      ]){
+        const cell=node('div','');
+        cell.append(node('dt',title),node('dd',value));totals.append(cell);
+      }
+    }
+    function activityRows(limit){
+      return (data.activity??[]).slice(0,limit).flatMap(change=>{
+        const group=data.groups.find(g=>g.id===change.groupId);
+        if(!group)return [];
+        return [button(change.title+' · '+money(change.amount)+' · '+group.name+' · '+change.kind,
+          ()=>ledger?.open(group),'activity-row')];
+      });
+    }
+    const recent=activityRows(3);$('homeActivity').hidden=!recent.length;
+    $('sharedRecent').replaceChildren(...recent);
+    const activity=activityRows(10);
+    if(!activity.length){
+      if(!Array.isArray(data.activity)&&data.groups.length){
+        for(const group of data.groups)activity.push(button('View activity · '+group.name,()=>ledger?.open(group)));
+      } else activity.push(node('p',listed?'No shared activity yet.':'Loading shared activity…','field-hint'));
+    }
+    $('sharedActivity').replaceChildren(...activity);
     $('sharedGroupCards').replaceChildren(...data.groups.map(group=>{
       const row=node('article','', 'shared-group-card');const info=node('div','');info.append(node('h3',group.name),node('p',`${group.members.length} joined · ${group.invites.length} invited`,'field-hint'));
+      const position=positions?.[group.id];
+      if(position){
+        info.append(node('p',position.net===0?'Settled up':position.net>0?'You are owed '+money(position.net):'You owe '+money(-position.net)));
+        if(position.pending)info.append(node('small',position.pending+' payment'+(position.pending===1?'':'s')+' to confirm'));
+      }
       const actions=node('div','','shared-card-actions');
       if(ledger)actions.append(button('Add expense',()=>ledger.open(group,'','entry'),'button primary'));
       actions.append(button('View group',()=>openDetail(group.id)));
@@ -40,14 +79,14 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     const run=(async()=>{try{
       const loaded=await client.call({action:'list'});if(!current(ticket,accountId))return;
       if(!Array.isArray(loaded.groups)||!Array.isArray(loaded.invitations))throw Error('Shared groups returned an unexpected response.');
-      data=loaded;render();$('sharedGroupsStatus').textContent=data.groups.length?'Groups on your account · Synced across devices.':'Create a shared group or accept an invitation to get started.';
+      listed=true;data=loaded;render();$('sharedGroupsStatus').textContent=data.groups.length?'Groups on your account · Synced across devices.':'Create a shared group or accept an invitation to get started.';
       if(detailId&&$('sharedDetailDialog').open)paintDetail();
     }catch(err){if(current(ticket,accountId))$('sharedGroupsStatus').textContent=err.message;}})();
     refreshing=run;try{await run;}finally{if(refreshing===run)refreshing=null;}
   }
   function sync(){
     const next=ready()?getProfile().id:null;if(next===owner)return;
-    epoch++;ledger?.reset();owner=next;client.cancel();refreshing=null;data={groups:[],invitations:[]};draft=null;lookupTurn++;detailId=null;
+    epoch++;listed=false;ledger?.reset();owner=next;client.cancel();refreshing=null;data={groups:[],invitations:[]};draft=null;lookupTurn++;detailId=null;
     $('sharedGroupDialog').close();$('sharedDetailDialog').close();render();
     if(timer!==null){stopEvery(timer);timer=null;}
     if(!next){$('sharedGroupsStatus').textContent='Finish your profile to use shared groups.';return;}
@@ -88,6 +127,8 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
   }
   function paintDetail(){
     const group=data.groups.find(g=>g.id===detailId);if(!group){$('sharedDetailDialog').close();detailId=null;return;}
+    const other=group.members.find(p=>p.profileId!==owner);
+    $('sharedExample').textContent=other?'Try “I paid 100 rupees for tea, split equally between me and @'+other.handle+'” or “Show balances”.':'Try “Show balances” or invite a member by their exact @username.';
     $('sharedDetailTitle').textContent=group.name;$('sharedDetailMembers').replaceChildren(...group.members.map(person=>node('li',personLabel(person)+(person.profileId===owner?' · you':''))));
     $('sharedDetailInvites').replaceChildren(...group.invites.map(person=>{
       const li=node('li',personLabel(person));
@@ -240,6 +281,6 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
     changed();error('Latest details loaded. Check this review before choosing Good to go.');
   };
   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){void refresh();ledger?.refresh();}});
-  return {sync,refresh,openCreate,cancelVoice(){voiceTurn++;},offerVoice,reviewRecording,openInvite,openDetail,hearingNames:groupId=>data.groups.filter(g=>!groupId||g.id===groupId).flatMap(g=>g.members.map(p=>[p.displayName||'',p.handle])),
+  return {get listed(){return ready()&&owner===getProfile().id&&listed;},sync,refresh,openCreate,cancelVoice(){voiceTurn++;},offerVoice,reviewRecording,openInvite,openDetail,hearingNames:groupId=>data.groups.filter(g=>!groupId||g.id===groupId).flatMap(g=>g.members.map(p=>[p.displayName||'',p.handle])),
     dispose(){epoch++;client.cancel();if(timer!==null)stopEvery(timer);draft=null;data={groups:[],invitations:[]};render();}};
 }
