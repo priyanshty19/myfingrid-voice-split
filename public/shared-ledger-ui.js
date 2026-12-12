@@ -64,6 +64,10 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     if(!retained&&!m.offerMic)persist(m);
     edit(m);
   }
+  function finishReview(m){
+    m.review=null;m.heard='';m.originalWords='';m.wordBuffer='';m.choiceWords='';m.lastCorrection='';
+    m.editingWords=false;m.wordChanges=false;m.detailsOpen=false;m.sourceRows=null;m.mappings=null;m.refreshImpact=null;
+  }
   function renderInput(parent,title,value,change,type='text'){
     const input=el('input');input.type=type;input.value=value||'';input.oninput=()=>change(input.value);field(parent,title,input);return input;
   }
@@ -265,9 +269,9 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
     if(!m.offerMic)showWords(m);
     if(!review.payload&&!m.offerMic)body.append(button('Discard this draft',()=>{
       if(!active(m)||m.saving||review!==m.review)return;
-      clear(m);m.review=null;m.heard='';void load(m);
+      clear(m);finishReview(m);void load(m);
     }));
-    body.append(button('Keep draft on this device',()=>{if(!persist(m)){status.textContent='Draft storage is unavailable. Keep this review open.';return;}m.review=null;void load(m).then(ok=>{if(ok&&active(m))status.textContent='Draft kept for this account in this tab.';});}));
+    body.append(button('Keep draft on this device',()=>{if(!persist(m)){status.textContent='Draft storage is unavailable. Keep this review open.';return;}finishReview(m);void load(m).then(ok=>{if(ok&&active(m))status.textContent='Draft kept for this account in this tab.';});}));
     refreshImpact();
     if(review.payload){
       for(const control of body.querySelectorAll('button,input,select,textarea'))control.disabled=true;
@@ -294,7 +298,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       const command=expenseSubmission(r,m.group);
       r.payload=command;persist(m);lock(m,true);status.textContent='Saving…';
       await client.call(command);if(!active(m))return;
-      clear(m);m.review=null;const loaded=await load(m);if(active(m)){status.textContent=loaded?'Expenses saved.':'Expenses saved. Latest balances are unavailable. Retry loading the ledger.';void onSaved();}
+      clear(m);finishReview(m);const loaded=await load(m);if(active(m)){status.textContent=loaded?'Expenses saved.':'Expenses saved. Latest balances are unavailable. Retry loading the ledger.';void onSaved();}
     }catch(err){if(active(m)){
       if(m.review?.payload){
         if(err.status&&err.status<500){m.review.payload=null;persist(m);}

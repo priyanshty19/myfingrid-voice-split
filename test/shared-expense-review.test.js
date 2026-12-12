@@ -229,3 +229,10 @@ test('a changed roster requires a refreshed review before a new save, including 
   await f.button('Refresh review').onclick();await f.button('Good to go').onclick();
   assert.equal(f.writes.length,1);assert.equal(f.writes[0].version,g.version);
 });
+test('finishing a review clears its speech and corrections before opening another entry on the same ledger',async()=>{
+  const f=fixture();f.ledger.open(group,spoken,'expense');f.record('Change the second expense to 600');
+  await f.button('Good to go').onclick();f.button('Enter expense').onclick();
+  assert.equal(f.find('h3','What I heard'),undefined);assert.equal(f.find('p',spoken),undefined);
+  assert.equal(f.find('p','Latest correction · Change the second expense to 600'),undefined);
+  assert.equal(f.input('Purpose').value,'');assert.equal(f.writes.length,1);
+});
