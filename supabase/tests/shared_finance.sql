@@ -12,6 +12,9 @@ begin
     (select jsonb_agg(jsonb_build_object('id',id,'handle',handle)) from public.profiles where clerk_user_id in ('user_FinaleB','user_FinaleC'))))->>'groupId')::uuid into gid;
   begin perform public.personal_ledger_request('user_FinaleB',jsonb_build_object('action','ledger','groupId',gid)); exception when insufficient_privilege then refused:=true;end;
   if not refused then raise exception 'Pending access';end if;
+  result:=public.personal_account_overview('user_FinaleB');
+  if result->'positions'<>'{}'::jsonb or result->'activity'<>'[]'::jsonb then raise exception 'Pending user received financial activity';end if;
+  if has_function_privilege('anon','public.personal_account_overview(text)','execute') or has_function_privilege('authenticated','public.personal_account_overview(text)','execute') then raise exception 'Public account overview grants';end if;
   for invitation in select i.*,p.clerk_user_id from public.personal_group_invites i join public.profiles p on p.id=i.invited_profile_id where i.group_id=gid loop
     perform public.personal_groups_request(invitation.clerk_user_id,jsonb_build_object('action','respond','inviteId',invitation.id,'version',invitation.version,'decision','accept','requestId',gen_random_uuid()));
   end loop;
@@ -49,6 +52,9 @@ begin
   if not refused then raise exception 'Overpaid';end if;
   perform public.personal_settlement_request('user_FinaleB',cmd);perform public.personal_settlement_request('user_FinaleB',cmd);
   if (select count(*) from private.personal_settlements where group_id=gid)<>1 or (select amount from private.personal_transfer_plan(gid) where debtor=b and creditor=a)<>5000 then raise exception 'Report changed balances or duplicated';end if;
+  result:=public.personal_account_overview('user_FinaleA');
+  if (result->'positions'->gid::text->>'net')::bigint is distinct from 60000::bigint or (result->'positions'->gid::text->>'pending')::int is distinct from 1
+     or jsonb_array_length(result->'activity')<>3 then raise exception 'Incorrect pending account overview';end if;
   cmd:=jsonb_build_object('action','answerPayment','groupId',gid,'version',v+1,'requestId',gen_random_uuid(),'paymentId',(select id from private.personal_settlements where group_id=gid),'decision','confirm');
   refused:=false;begin perform public.personal_settlement_request('user_FinaleB',cmd);exception when insufficient_privilege then refused:=true;end;
   if not refused then raise exception 'Debtor confirmed receipt';end if;
@@ -57,5 +63,7 @@ begin
   result:=public.personal_settlement_request('user_FinaleC',jsonb_build_object('action','ledger','groupId',gid));
   if jsonb_array_length(result->'settlements')<>1 or result->'settlements'->0->>'status'<>'confirmed' or result::text like '%ciphertext%' then raise exception 'Client projection';end if;
 
+  result:=public.personal_account_overview('user_FinaleA');
+  if (result->'positions'->gid::text->>'net')::bigint is distinct from 55000::bigint or (result->'positions'->gid::text->>'pending')::int is distinct from 0 then raise exception 'Incorrect confirmed account overview';end if;
 end $test$;
 rollback;
