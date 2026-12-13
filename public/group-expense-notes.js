@@ -33,6 +33,7 @@ function restatedBill(source,participants){
 
 function billWords(source,names){
   let text=numericAmounts(source);
+  if(/\b(?:not|never|didn['’]t|don['’]t)\b|नहीं|नही|मत\s/iu.test(text))return {text,issue:'Clarify whether this payment was actually made, and by whom.'};
   text=text.replace(/^I\s+(?:want|need|would like)\s+to\s+(?:make|create|add|record)\s+(?:a\s+)?(?:split|expense|transaction|bill)\s+(?:of\s+)?(.+?)\s+for\s+(.+?)\s+(?:done|paid)\s+by\s+(.+?)(?=\s+(?:split|ratio)\b|$)/iu,
     (_,total,purpose,payer)=>(self.test(payer)?'I':payer)+' paid '+total+' for '+purpose);
   text=text.replace(/^(?:main|mai|मैं)\s+(.+?)\s+(?:ka|का)\s+(?:split|स्प्लिट)\s+(.+?)\s+(?:ke liye|के लिए)\s+(?:karna chahta hoon|करना चाहता हूँ)\s+(?:payment|भुगतान)\s+(.+?)\s+(?:kiya|किया)\s+(?:hai|है)\s+/iu,

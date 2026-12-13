@@ -187,3 +187,11 @@ for(const [words,name,person,purpose] of requestedSplitStories)test('expense ins
  const row=c.expenseNotes[0];assert.equal(row.amountText,'240');assert.equal(row.payer,'@me');assert.equal(row.description,purpose);assert.equal(row.mustReview,false);
  assert.deepEqual(row.split,{method:'shares',entries:[{memberId:'@me',weight:60},{memberId:person,weight:40}]});
 });
+
+test('requesting a split does not establish a payer without an affirmative payment claim',()=>{
+ for(const claim of ['not done by me','not paid by me','done by me']){
+  const c=sharedVoiceCommand('Create a group named Outing with kabir and me and I want to make a split of 240 for ferry '+claim+' split is to be done into ratio of 60 to 40 60 me 40 kabir');
+  if(claim==='done by me')assert.equal(c.expenseNotes[0].payer,'@me');else assert.ok(c.blocked||c.expenseNotes[0].mustReview);
+ }
+ const noPayer=sharedVoiceCommand('Create a group named Outing with kabir and me and I want to make a split of 240 for ferry split in ratio of 60 to 40 60 me 40 kabir');assert.equal(noPayer.expenseNotes[0].payer,'');
+});
