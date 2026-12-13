@@ -7,6 +7,9 @@ const browser=await chromium.launch({channel:'chrome',headless:true});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
 const stories=[
+ 'Create a group named Harbour with kabir and me and I want to make a split of 240 for ferry done by me split is to be done into ratio of 60 to 40 60 me 40 kabir',
+ 'Create a group named Harbour with kabir and me and main 240 ka split ferry ke liye karna chahta hoon payment maine kiya hai split 60 to 40 ratio mein 60 mera 40 kabir',
+ 'नया ग्रुप का नाम सफर होगा. उस ग्रुप में लोग होंगे कबीर और मैं और मैं २४० का स्प्लिट फेरी के लिए करना चाहता हूँ भुगतान मैंने किया है अनुपात ६०:४० ६० मेरे ४० कबीर',
  'Make a group named Harbour where me and Kabir split 240 rupees in a 60-40 ratio, for which I made the full payment of 240 for ferry.',
  'Meke a group named Harbour jisamen maine aur Kabir ne 60-40 ke ratio mein 240 rupaye kare hain jiska main payment maine kiya tha 240 for ferry',
  'नया ग्रुप का नाम सफर है जिसमें मैं और कबीर ने ६०-४० के अनुपात में २४० रुपये खर्च किए हैं जिसका पूरा भुगतान मैंने किया था २४० फेरी के लिए।'
@@ -46,7 +49,7 @@ async function verify(width,height,words){
   if(await page.locator('#confirmSharedIntent').isVisible())await page.locator('#confirmSharedIntent').click();
   await page.locator('#sharedUsername').fill('kabir');await page.locator('#lookupSharedUsername').click();await page.locator('#sharedLookupResult').getByRole('button',{name:/^Link @kabir to /}).click();
   await page.locator('#sharedGroupName').fill('Edited outing');if(!await wordsBox.isVisible())await page.locator('#sharedVoiceDetails summary').click();
-  await wordsBox.fill(words.replace('60-40','55-45').replace('६०-४०','५५-४५'));await page.locator('#sharedVoiceForm button[type=submit]').click();await page.locator('#sharedExpenseNotes').filter({hasText:'55 parts'}).waitFor();
+  await wordsBox.fill(words.replace(/(?<!\p{N})(?:60|६०)(?!\p{N})/gu,'55').replace(/(?<!\p{N})(?:40|४०)(?!\p{N})/gu,'45'));await page.locator('#sharedVoiceForm button[type=submit]').click();await page.locator('#sharedExpenseNotes').filter({hasText:'55 parts'}).waitFor();
   assert.equal(await page.locator('#sharedGroupName').inputValue(),'Edited outing');assert.match(await page.locator('#sharedSelectedPeople').textContent(),/@kabir/);
   if(await page.locator('#confirmSharedIntent').isVisible())await page.locator('#confirmSharedIntent').click();await page.locator('#confirmSharedGroup').click();
   const body=page.locator('#sharedLedgerBody'),go=body.getByRole('button',{name:'Good to go',exact:true});await go.waitFor();assert.equal(writes.length,1);assert.equal(await go.isEnabled(),true);

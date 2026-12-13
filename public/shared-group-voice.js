@@ -34,9 +34,9 @@ export function sharedVoiceCommand(text,{groups=[],invitations=[],selectedGroupI
   }
   if(declared){
     try{result.name=sharedGroupName(declared.name);}catch{result.blocked=true;result.issue='What should the group be called?';return result;}
-    result.spokenPeople=declared.names;result.needsPeople=Boolean(declared.names.length);result.needsIntent=declared.needsIntent;
+    result.spokenPeople=declared.names.filter(name=>name.split(/\s+/u).length<=3);result.needsPeople=Boolean(result.spokenPeople.length);result.needsIntent=declared.needsIntent;
     try{result.handles=handlesOf(declared.names.join(' '));if(new Set(result.handles).size!==result.handles.length)throw Error('A username was repeated.');}catch(error){result.blocked=true;result.issue=error.message;return result;}
-    if(declared.names.some(name=>name.split(/\s+/u).length>3)||!declared.names.length){result.blocked=true;result.issue='Who should be invited? Separate full names with “and” or a comma.';}
+    if(declared.names.some(name=>name.split(/\s+/u).length>3)||!declared.names.length){result.blocked=true;result.issue='The member list and expense details are not clearly separated. Edit the words and update the review.';}
     if(declared.tail){
       result.expenseNotes=groupExpenseNotes(declared.tail,declared.names,declared.participants);
       if(result.expenseNotes.length>10){result.blocked=true;result.issue='Review up to ten expenses at a time.';return result;}

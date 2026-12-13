@@ -1,5 +1,12 @@
 import {numericAmounts,parseMoney} from './numbers.js';
 
+function expenseContinuation(text){
+  const english=String.raw`I(?:['’]ve|\s+have)?\s+(?:(?:paid|spent|covered|incurred)\b|(?:added|made|done|recorded)\s+(?:(?:a|an|the)\s+)?(?:expense|transaction|bill|payment)\b|(?:want|need|would like)\s+to\s+(?:make|create|add|record)\s+(?:(?:a|an|the)\s+)?(?:split|expense|transaction|bill|payment)\b)`;
+  const hindi=String.raw`(?:main|mai|maine|meine|मैं|मैंने)\s+(?=[\d०-९]|(?:ek|एक)?\s*(?:split|expense|खर्च|स्प्लिट))`;
+  return text.match(new RegExp(String.raw`\s+(?:and|aur|और)\s+((?:${english}|${hindi})[\s\S]*)$`,'iu'));
+}
+
+
 export function namedGroupConversation(source) {
   const words=numericAmounts(source.trim());
   const match=words.match(/(?:^|\s)(?:(?:ek|एक|a|new|naya)\s+)?(?:group|ग्रुप)\s+(.+?)\s+(?:naam ka|नाम का)\s+(?:jisme|jis mein|jismein|जिसमें)\s+([\s\S]+)$/iu);
@@ -39,7 +46,7 @@ function compactGroupConversation(source){
   const naming=source.match(/(?:\bgroup\s+(?:ka\s+naam|name)(?![\p{L}\p{M}])|ग्रुप\s+(?:का\s+)?नाम)\s*(?:(?:will be|is|hoga|rahega|hai|होगा|रहेगा|है)\s+)?(.+?)(?=[.!।;]|\s+(?:usme[n]?|isme[n]?|उसमें|इसमें|with|including|between)\s)/iu);
   if(!naming)return null;
   const rest=source.slice(naming.index+naming[0].length).replace(/^[.!।;\s]+/u,'');
-  const financial=rest.match(/(?:\s+(?:and|aur|और)\s+|[.!।;]\s*)((?:(?:I|we)\s+(?:have\s+)?(?:paid|spent|covered)|(?:maine|meine|mene|humne|hamne|मैंने|हमने)\s|[^.!।;]+?\s+(?:paid|spent|ने)\s)[\s\S]*)$/iu);
+  const financial=expenseContinuation(rest)||rest.match(/(?:\s+(?:and|aur|और)\s+|[.!।;]\s*)((?:(?:I|we)\s+(?:have\s+)?(?:paid|spent|covered)|(?:maine|meine|mene|humne|hamne|मैंने|हमने)\s|[^.!।;]+?\s+(?:paid|spent|ने)\s)[\s\S]*)$/iu);
   const intro=(financial?rest.slice(0,financial.index):rest).trim();
   const body=intro.replace(/^(?:(?:usme[n]?|isme[n]?|उसमें|इसमें|with|including|between)\s+)/iu,'');
   const invited=body.match(/^(?:add|invite|include|जोड़ो)\s+(.+?)[.!।;]*$/iu)?.[1]
@@ -65,17 +72,18 @@ export function declaredGroupConversation(source){
   }
   const listed=source.match(/\b(?:create|make|start)\s+(?:a\s+)?(?:new\s+)?group\s+(?:named|called)\s+(.+?)\s+(?:between|with|including)\s+([^.!।]+)(?:[.!।]\s*([\s\S]*))?$/iu);
   if(listed){
-    const continuation=listed[2].match(/\s+and\s+((?:I(?:['’]ve|\s+have)?\s+(?:(?:paid|spent|covered|incurred)\b|(?:added|made|done|recorded)\s+(?:(?:a|an|the)\s+)?(?:expense|transaction|bill|payment)\b))[\s\S]*)$/iu);
+    const continuation=expenseContinuation(listed[2]);
     const list=continuation?listed[2].slice(0,continuation.index):listed[2];
     const people=list.split(/\s*(?:,|\band\b)\s*/iu).map(n=>n.trim()).filter(Boolean),self=n=>/^(?:I|me|myself)$/iu.test(n);
     return {name:listed[1].trim(),names:people.filter(n=>!self(n)),tail:[continuation?.[1],listed[3]].filter(Boolean).join(' '),includesSelf:people.some(self),needsIntent:false};
   }
-  const naming=source.match(/(?:name\s+(?:will be|is)|naam\s+(?:hoga|rahega)|नाम\s+(?:होगा|रहेगा))\s+(.+?)(?=[।.!]|\s+(?:उस|इस|us|is)\s|\s+(?:members|people|लोग)\s)/iu);
+  const naming=source.match(/(?:name\s+(?:will be|is)|naam\s+(?:hoga|rahega)|नाम\s+(?:होगा|रहेगा))\s+(.+?)(?=[।.!]|\s+(?:उस|इस|us|is)\s|\s+(?:members|people|लोग)\s)/iu)||source.match(/नाम\s+(.+?)\s+(?:होगा|रहेगा|है)(?=[।.!])/u);
   if(!naming)return null;
   const rest=source.slice(naming.index+naming[0].length).replace(/^[।.!\s]+/u,'');
   const people=rest.match(/(?:members\s+(?:will be|are)|people\s+(?:will be|are)|log\s+(?:honge|rahenge)|लोग\s+(?:होंगे|रहेंगे))\s+([\s\S]+)$/iu);
   if(!people)return null;
-  const parts=people[1].split(/\s+(?:and|aur|और)\s+(?=(?:I\s+(?:paid|spent)|maine\b|meine\b|मैंने\s|[@\p{L}][\p{L}\p{M}\d_]*(?:\s+[@\p{L}][\p{L}\p{M}\d_]*){0,2}\s+(?:paid|spent|covered|ne|ने)\s))/iu);
+  const continuation=expenseContinuation(people[1]);
+  const parts=continuation?[people[1].slice(0,continuation.index),continuation[1]]:people[1].split(/\s+(?:and|aur|और)\s+(?=(?:I\s+(?:paid|spent)|maine\b|meine\b|मैंने\s|[@\p{L}][\p{L}\p{M}\d_]*(?:\s+[@\p{L}][\p{L}\p{M}\d_]*){0,2}\s+(?:paid|spent|covered|ne|ने)\s))/iu);
   const allNames=parts[0].replace(/[।.!]+$/u,'').split(/\s*(?:,|\band\b|\baur\b|और)\s*/iu).map(n=>n.trim()).filter(Boolean);
   const names=allNames.filter(n=>!/^(?:I|me|main|mai|मैं|मुझे)$/iu.test(n));
   const tail=parts.slice(1).join(' और ');
