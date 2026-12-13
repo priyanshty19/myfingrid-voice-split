@@ -293,3 +293,5 @@ The built `dist/app.js` includes the same group recovery and recipient-settlemen
 ### Expense/member boundary hotfix
 
 `personal-group-words.js` separates a self-expense continuation from coordinated member lists before parsing invitation candidates. `group-expense-notes.js` normalizes requested split wording only with an explicit payer claim and validates both named-ratio word orders. `shared-group-voice.js` blocks unseparated long statements without turning them into lookup targets. The relative-group browser rehearsal includes English, Hindi and Hinglish requested splits through word editing and a single confirmed save.
+
+Named/called group labels take precedence over generic pre-group adjectives in `shared-group-voice.js`. `personal-group-words.js` separates add/invite membership lists and trailing “on/to/in it” phrases; the relative-group browser rehearsal verifies group-only creation produces no expense.

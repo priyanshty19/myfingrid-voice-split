@@ -70,12 +70,12 @@ export function declaredGroupConversation(source){
     const names=all.filter(n=>!/^(?:I|me|myself)$/iu.test(n));
     return {name:compound[1].trim(),names,tail:compound[3],includesSelf:names.length!==all.length,participants:[...names,...(names.length!==all.length?['@me']:[])],needsIntent:false};
   }
-  const listed=source.match(/\b(?:create|make|start)\s+(?:a\s+)?(?:new\s+)?group\s+(?:named|called)\s+(.+?)\s+(?:between|with|including)\s+([^.!।]+)(?:[.!।]\s*([\s\S]*))?$/iu);
+  const listed=source.match(/\b(?:create|make|start)\s+(?:a\s+)?(?:new\s+)?group\s+(?:named|called)\s+(.+?)\s+(?:and\s+)?(?:between|with|including|add|invite)\s+([^.!।]+)(?:[.!।]\s*([\s\S]*))?$/iu);
   if(listed){
     const continuation=expenseContinuation(listed[2]);
-    const list=continuation?listed[2].slice(0,continuation.index):listed[2];
+    const list=(continuation?listed[2].slice(0,continuation.index):listed[2]).trim().replace(/\s+(?:on|in|to)\s+(?:it|the group|this group)$/iu,'');
     const people=list.split(/\s*(?:,|\band\b)\s*/iu).map(n=>n.trim()).filter(Boolean),self=n=>/^(?:I|me|myself)$/iu.test(n);
-    return {name:listed[1].trim(),names:people.filter(n=>!self(n)),tail:[continuation?.[1],listed[3]].filter(Boolean).join(' '),includesSelf:people.some(self),needsIntent:false};
+    return {name:listed[1].replace(/[,;]+$/u,'').trim(),names:people.filter(n=>!self(n)),tail:[continuation?.[1],listed[3]].filter(Boolean).join(' '),includesSelf:people.some(self),needsIntent:false};
   }
   const naming=source.match(/(?:name\s+(?:will be|is)|naam\s+(?:hoga|rahega)|नाम\s+(?:होगा|रहेगा))\s+(.+?)(?=[।.!]|\s+(?:उस|इस|us|is)\s|\s+(?:members|people|लोग)\s)/iu)||source.match(/नाम\s+(.+?)\s+(?:होगा|रहेगा|है)(?=[।.!])/u);
   if(!naming)return null;

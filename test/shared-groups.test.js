@@ -195,3 +195,11 @@ test('requesting a split does not establish a payer without an affirmative payme
  }
  const noPayer=sharedVoiceCommand('Create a group named Outing with kabir and me and I want to make a split of 240 for ferry split in ratio of 60 to 40 60 me 40 kabir');assert.equal(noPayer.expenseNotes[0].payer,'');
 });
+
+for(const words of ['Create a new group called Harbour add kabir and me on it','Create a new group called Harbour and add kabir and me to it','Make a group called Harbour, add kabir and myself to the group.'])test('named group add-members wording keeps the literal label and people · '+words,()=>{
+ const c=sharedVoiceCommand(words);assert.equal(c.name,'Harbour');assert.deepEqual(c.spokenPeople,['kabir']);assert.equal(c.blocked,false);assert.equal(c.expenseNotes?.length||0,0);
+});
+test('new is a creation adjective, not the default name when a label is absent',()=>{
+ assert.equal(sharedVoiceCommand('Create a new group called Harbour').name,'Harbour');
+ for(const words of ['Create a new group','Create a new group and invite @kabir','Create group with @kabir'])assert.equal(sharedVoiceCommand(words).name,'');
+});
