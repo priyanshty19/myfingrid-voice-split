@@ -1489,3 +1489,9 @@ Owner explicitly said “Take them live”, authorizing publication, merge and p
 
 - Reproduced “create a new group called … add … and me on it” selecting the adjective “new” as the name and losing the member list. Explicit named/called labels now precede generic adjective parsing; add/invite clauses and trailing membership phrases are parsed separately. Missing labels remain unset. Group-only commands prepare zero expenses and retain exact account confirmation.
 - Full local suite: 1,168 Node tests, syntax/build and whitespace checks passed. The bundled phone/desktop browser rehearsal includes group-only creation with exact account approval, one group write and no financial entry. Previous multilingual edited split regressions remain in the same rehearsal. No migration, model, quota or dependency change; this follows the owner-authorized urgent hotfix release.
+
+### 13 December — payer and unnamed ratio in an existing group
+
+An expense stated as “done by me” now keeps the signed-in payer and a clean purpose. The shared review retains a spoken ratio without assigned names and asks who gets each part. It rejects duplicate selections, uses the current group roster, and previews exact paise before confirmation. A group-wide ratio still requires assignment because the roster has no spoken order. Explicitly named ratios retain their spoken order, and conflicting methods still require clarification.
+
+Reproduced the existing-group regression in Chrome. The 1,175-test suite and targeted browser rehearsals cover known fields, blank allocation choices, provisional participants, corrections, and single-save behavior with fictional data.

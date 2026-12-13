@@ -128,10 +128,13 @@ function splitIn(text,group,actorId){
   scan(`(?:\\bplus\\s+|\\+\\s*|\\bwith\\s+|\\band\\s+|\\baur\\s+)(?:a\\s+)?(?:${PCT}|${MONEY})\\s+(?:tip|service\\s+charge|tax|gst)\\b`,m=>{
     if(!found.tip)whole(m,()=>{found.tip=m[1]?{basisPoints:percentValue(m[1])}:{amount:cash(m[2])};});
   });
-  scan('\\b(?:fifty[\\s-]fifty|half[\\s-](?:and[\\s-])?half|aadha[\\s-]aadha|adha[\\s-]adha)\\b|\\b50\\s*[-:]\\s*50\\b',m=>whole(m,()=>{found.equal=true;},' equally '));
-  scan('(?:\\bin\\s+(?:the\\s+|a\\s+)?)?\\bratio\\s+(?:of\\s+)?(\\d{1,3}(?:\\s*(?::|is\\s+to|to)\\s*\\d{1,3})+)|(\\d{1,3}(?:\\s*:\\s*\\d{1,3})+)\\s+(?:ratio|anupaat)',m=>{
-    if(!found.ratio)whole(m,()=>{found.ratio=(m[1]||m[2]).split(/\s*(?::|is\s+to|to)\s*/iu).map(Number);});
+  const ratioValues=String.raw`\d{1,3}(?:\s*(?::|is\s+to|to|-)\s*\d{1,3})+(?![\p{N}:-]|\.\d)`;
+  const ratioLabel=String.raw`(?:\bratio\b|\banupaat\b|अनुपात)`;
+  const ratioIntro=String.raw`(?:\bunequally\s+)?(?:\bin\s+(?:(?:the|a)\s+)?)?`;
+  scan(String.raw`${ratioIntro}${ratioLabel}\s+(?:(?:of|mein|में)\s+)?(${ratioValues})|${ratioIntro}(?<![\p{N}.:-])(${ratioValues})\s+(?:(?:ke|के)\s+)?${ratioLabel}(?:\s+(?:mein|में))?`,m=>{
+    if(!found.ratio)whole(m,()=>{found.ratio=(m[1]||m[2]).split(/\s*(?::|is\s+to|to|-)\s*/iu).map(Number);});
   });
+  scan('\\b(?:fifty[\\s-]fifty|half[\\s-](?:and[\\s-])?half|aadha[\\s-]aadha|adha[\\s-]adha)\\b|\\b50\\s*[-:]\\s*50\\b',m=>whole(m,()=>{found.equal=true;},' equally '));
   scan(`${REST}\\s+(?:is\\s+|will\\s+be\\s+)?(?:split|divided|shared)\\s+(?:equally\\s+|evenly\\s+)?(?:between|among)\\s+(${NAMES})`,m=>add(m,people(m,{all:true,forward:true}),()=>({kind:'rest'})));
   scan(`(${NAMES})\\s+(?:(${PAYS}|share(?:\\s+is)?|ka|ke|ki)\\s+)?${PCT}`,m=>{const value=percentValue(m[3]);add(m,people(m,{strict:!m[2]}),()=>({kind:'percent',value}));});
   scan(`(${NAMES})\\s+(each\\s+)?${OWE}\\s+${MONEY}(\\s+each\\b)?`,m=>{const value=cash(m[3]);add(m,people(m,{all:Boolean(m[2]||m[4])}),()=>({kind:'amount',value}));});
@@ -215,7 +218,7 @@ function parseFields(text,draft,group,strict=false) {
     if(new Set(names).size!==names.length||found.ratio&&found.clauses.length){
       next.clarification='I heard competing allocations. Specify one share per person using one split method.';
     }
-    if(named&&equal(text)&&found.clauses.some(c=>c.kind!=='rest')){
+    if(named&&(found.equal||equal(text))&&(found.clauses.some(c=>c.kind!=='rest')||found.ratio?.some(weight=>weight!==found.ratio[0]))){
       next.clarification='Should this be equal, or should each person pay the specified share? Choose one in the words and update the review.';
     }
     if(found.excluded.some(name=>names.includes(clean(name)))||
@@ -433,6 +436,9 @@ export function sharedExpenseFields(text,group,actorId){
       const resolved=resolveSplitPeople(draft,group,'en');
       if(resolved.question)return {...resolved.question,unresolvedNames:missing};
       draft=resolved.draft;
+      if(draft._split.ratio&&draft._names.some(everyone)){
+        return {...question(draft,'split','en',[],'Choose who gets each ratio part.'),unresolvedNames:missing};
+      }
       const built=buildSplit(draft,group,'en');
       if(built.question)return {...built.question,unresolvedNames:missing};
       draft=built.draft;

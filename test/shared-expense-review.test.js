@@ -433,6 +433,56 @@ test('server-issued provisional participants can be reviewed and saved without a
  const legacy={...g,guests:[]};
  assert.throws(()=>itemFromRow(sharedExpenseRows('I paid 800 for cab split equally between me and @blue_train',legacy,actor)[0],legacy),/Waiting for invitation/);
 });
+
+test('an unassigned ratio requires explicit distinct people and restores partial choices without writing',async()=>{
+  const guest={...group.members[1],pending:true};
+  const g={...group,members:[group.members[0]],guests:[guest],invites:[guest]};
+  const draft={version:g.version,requestId:crypto.randomUUID(),rows:[{
+    description:'Ferry',amountText:'100.01',date:today(),payer:actor,participants:[],split:null,ratioWeights:[70,30]
+  }]};
+  const key='voicesplit:shared-review:'+actor+':'+g.id;
+  const f=fixture(g,new Map([[key,JSON.stringify(draft)]]));
+  f.ledger.open(g,'','expense');await tick();
+  assert.equal(f.find('p','Split equally between'),undefined);
+  assert.equal(f.input('70 parts · person 1').value,'');
+  assert.equal(f.input('30 parts · person 2').value,'');
+  assert.equal(f.button('Good to go').disabled,true);
+  await f.button('Good to go').onclick();assert.equal(f.writes.length,0);
+
+  const choose=(field,id)=>{const select=f.input(field);select.value=id;select.onchange();};
+  choose('70 parts · person 1',guest.profileId);
+  f.get('closeSharedLedger').onclick();f.ledger.open(g,'','expense');await tick();
+  assert.equal(f.input('70 parts · person 1').value,guest.profileId);
+  assert.equal(f.input('30 parts · person 2').value,'');
+  choose('30 parts · person 2',guest.profileId);
+  assert.equal(f.button('Apply ratio').disabled,true);
+  f.button('Apply ratio').onclick();assert.equal(f.button('Good to go').disabled,true);
+  choose('30 parts · person 2',actor);
+  assert.equal(f.button('Apply ratio').disabled,false);
+  f.button('Apply ratio').onclick();
+  assert.ok(f.find('p','Piyush · @blue_train (provisional) ₹70.01 · Priyansh · @red_bicycle ₹30'));
+  assert.equal(f.writes.length,0);
+  await f.button('Good to go').onclick();
+  assert.equal(f.writes.length,1);
+  assert.deepEqual(f.writes[0].items[0].split,{method:'shares',entries:[
+    {memberId:guest.id,weight:70},{memberId:group.members[0].id,weight:30}
+  ]});
+});
+
+test('a spoken ratio opens its controls immediately and keeps partial choices across unrelated word edits',()=>{
+  let calls=0;
+  const f=fixture(group,new Map(),[],[],async()=>{calls++;throw Error('Unavailable');});
+  const words='I paid 240 for a ferry, split in a ratio of 75 to 25.';
+  f.ledger.open(group,words,'expense');
+  assert.equal(f.input('Paid by').value,actor);
+  const first=f.input('75 parts · person 1');assert.equal(first.value,'');first.value=actor;first.onchange();
+  f.words(words.replace('240','250'));
+  assert.equal(f.input('Amount (₹)').value,'250');assert.equal(f.input('75 parts · person 1').value,actor);
+  assert.equal(f.input('25 parts · person 2').value,'');
+  f.words(words.replace('75 to 25','65 to 35'));
+  assert.equal(f.input('65 parts · person 1').value,'');
+  assert.equal(calls,0);assert.equal(f.writes.length,0);
+});
 test('English Hindi and Hinglish retain provisional exact remainder shares without assuming who paid',()=>{
  const guest={...group.members[1],pending:true};
  const g={...group,members:[group.members[0]],guests:[guest],invites:[{profileId:guest.profileId,handle:guest.handle}]};
