@@ -75,13 +75,14 @@ export function sharedVoiceCommand(text,{groups=[],invitations=[],selectedGroupI
   try{result.handles=handlesOf(words);}catch(error){result.blocked=true;result.issue=error.message;return result;}
   if(new Set(result.handles).size!==result.handles.length){result.blocked=true;result.issue='A username was repeated. Review the people once each.';return result;}
   if(create){
-    let name=words.match(/\b(?:create|make|start)\s+(?!a\s+group\b|group\b)(?:a\s+)?(.+?)\s+group\b/iu)?.[1]
+    let name=words.match(/\bgroup\s+(?:named|called|name)\s+(.+?)(?=\s+(?:and\s+)?(?:invite|with|including|add|members?|aur|और)\b|$)/iu)?.[1]
+      ??words.match(/\b(?:create|make|start)\s+(?!(?:a\s+)?(?:new\s+)?group\b)(?:a\s+)?(.+?)\s+group\b/iu)?.[1]
       ??words.match(/^(?:कृपया\s+)?(.+?)\s+नाम\s+(?:का|से)\s+ग्रुप/u)?.[1]
       ??words.match(/^(?!नया\s+ग्रुप)(.+?)\s+ग्रुप\s+(?:बनाओ|बना दो)/u)?.[1]
       ??words.match(/(?:create|make|start)\s+(.+?)\s+(?:naam ka|नाम का)\s+group/iu)?.[1]
       ??words.match(/^(.+?)\s+naam ka\s+group/iu)?.[1]
       ??words.match(/^(.+?)\s+naam ka\s+group\s+banao/iu)?.[1]
-      ??words.match(/\bgroup\s+(?:(?:named|called|name)\s+)?(.+?)(?=\s+(?:and\s+)?(?:invite|with|including|add|members?|aur|और)\b|$)/iu)?.[1]
+      ??words.match(/\bgroup\s+(?!and\b|invite\b|with\b|add\b|including\b|members?\b)(?:(?:named|called|name)\s+)?(.+?)(?=\s+(?:and\s+)?(?:invite|with|including|add|members?|aur|और)\b|$)/iu)?.[1]
       ??words.match(/ग्रुप\s+(?:नाम\s+)?(.+?)(?=\s+(?:में|बनाओ|बना दो|और|के साथ|सदस्य|सदस्यों)|$)/u)?.[1]
       ??words.match(/^(.+?)\s+(?:नाम का\s+)?ग्रुप/u)?.[1];
     if(name){name=name.replace(/\s+(?:banao|bana do|banado|banana|banaye|bana do please)$/iu,'').replace(/^नाम\s+/u,'').trim();try{result.name=sharedGroupName(name);}catch{}}

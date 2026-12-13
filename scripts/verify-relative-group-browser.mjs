@@ -14,7 +14,7 @@ const stories=[
  'Meke a group named Harbour jisamen maine aur Kabir ne 60-40 ke ratio mein 240 rupaye kare hain jiska main payment maine kiya tha 240 for ferry',
  'नया ग्रुप का नाम सफर है जिसमें मैं और कबीर ने ६०-४० के अनुपात में २४० रुपये खर्च किए हैं जिसका पूरा भुगतान मैंने किया था २४० फेरी के लिए।'
 ];
-async function verify(width,height,words){
+async function verify(width,height,words,groupOnly=false){
  const context=await browser.newContext({viewport:{width,height}}),page=await context.newPage();
  const owner={id:crypto.randomUUID(),profileId:crypto.randomUUID(),handle:'asha'},other={id:crypto.randomUUID(),profileId:crypto.randomUUID(),handle:'kabir'};
  const groups=[],expenses=[],writes=[],errors=[];page.on('dialog',d=>d.accept());page.on('pageerror',e=>errors.push(e.message));
@@ -44,6 +44,11 @@ async function verify(width,height,words){
   await page.locator('#sharedLedgerBody').getByRole('button',{name:'Create a new group',exact:true}).click();await page.locator('#sharedGroupDialog[open]').waitFor();
   const wordsBox=page.locator('#sharedVoiceWords');if(!await wordsBox.isVisible())await page.locator('#sharedVoiceDetails summary').click();
   await wordsBox.fill(words);await page.locator('#sharedVoiceForm button[type=submit]').click();await page.locator('#sharedGroupPending').waitFor({state:'hidden'});
+  if(groupOnly){
+   await page.locator('#sharedLookupResult').getByRole('button',{name:/^Link @kabir to /}).click();assert.equal(await page.locator('#sharedGroupName').inputValue(),'Harbour');
+   assert.equal(await page.locator('#sharedExpenseNotes').textContent(),'');assert.equal(writes.length,0);await page.locator('#confirmSharedGroup').click();await page.locator('#sharedGroupDialog').waitFor({state:'hidden'});
+   assert.equal(writes.length,1);assert.equal(groups[0].name,'Harbour');assert.equal(expenses.length,0);assert.deepEqual(errors,[]);console.log(width+'×'+height+': create a new group called … add … on it → literal label, exact account confirmation, one create and no expense.');return;
+  }
   await page.locator('#sharedExpenseNotes').filter({hasText:'60 parts'}).waitFor();assert.equal(await page.locator('#sharedGroupName').inputValue(),words.startsWith('नया')?'सफर':'Harbour');
   await page.locator('#sharedExpenseNotes').filter({hasText:'60 parts'}).waitFor();assert.match(await page.locator('#sharedExpenseNotes').textContent(),/₹240.*Paid by you/);assert.equal(writes.length,0);
   if(await page.locator('#confirmSharedIntent').isVisible())await page.locator('#confirmSharedIntent').click();
@@ -58,4 +63,4 @@ async function verify(width,height,words){
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);console.log(width+'×'+height+' '+words.slice(0,24)+': rejected interpretation → edit → retained group/payer/total/accounts → ratio edit → explicit create/save once, ₹132/₹108.');
  }finally{await context.close();}
 }
-try{for(const size of [[390,844],[1440,900]])for(const words of stories)await verify(...size,words);}finally{await browser.close();server.closeAllConnections();server.close();}
+try{for(const size of [[390,844],[1440,900]]){for(const words of stories)await verify(...size,words);await verify(...size,'Create a new group called Harbour add kabir and me on it',true);}}finally{await browser.close();server.closeAllConnections();server.close();}

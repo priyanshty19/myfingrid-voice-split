@@ -625,3 +625,11 @@ test('the split instruction never becomes an invitation target and known account
  f.$('sharedVoiceWords').value=words.replace('240','300');f.$('sharedVoiceWords').oninput();f.$('sharedVoiceForm').onsubmit(event);await tick();await tick();
  assert.equal(f.$('confirmSharedGroup').textContent,'Good to go');assert.equal(f.$('sharedSelectedPeople').children.length,1);assert.match(f.$('sharedExpenseNotes').children.map(n=>n.textContent).join(' '),/₹300.*Paid by you/);assert.equal(f.writes.length,0);f.screen.dispose();
 });
+
+test('create a new named group then add people keeps the name, resolves the account and creates no expense',async()=>{
+ const f=await fixture(()=>{},undefined,async()=>{throw Object.assign(Error('Unverified fields'),{status:422});});
+ f.screen.offerVoice('Create a new group called Harbour add kabir and me on it');await tick();await tick();
+ assert.equal(f.$('sharedGroupName').value,'Harbour');assert.equal(f.$('sharedExpenseNotes').children.length,0);
+ f.$('sharedUsername').value='kabir';f.$('lookupSharedUsername').onclick();await tick();descendants(f.$('sharedLookupResult')).find(n=>n.tagName==='BUTTON'&&n.textContent.startsWith('Link @kabir to ')).onclick();
+ assert.equal(f.$('confirmSharedGroup').textContent,'Good to go');assert.equal(f.writes.length,0);await f.submit();assert.equal(f.writes.length,1);assert.equal(f.writes[0].name,'Harbour');assert.deepEqual(f.writes[0].invitees,[{id:B,handle:'kabir'}]);f.screen.dispose();
+});
