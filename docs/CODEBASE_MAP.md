@@ -128,7 +128,7 @@ Publishable browser settings come from [cloud-config.js](../public/cloud-config.
 | `npm start` / `npm run dev` | Serve `public/` locally, optionally with `.env.local`; dev watches server changes. |
 | `npm run check` | [scripts/check.mjs](../scripts/check.mjs): JavaScript syntax checks. |
 | `npm test` | Node tests in [test/](../test/); no real microphone/model accuracy is implied. |
-| `npm run build` | [scripts/build.mjs](../scripts/build.mjs): copy app to `dist/`, bundle Supabase, copy QR/pdf.js assets and licenses, generate public configuration, scan for server secrets. |
+| `npm run build` | [scripts/build.mjs](../scripts/build.mjs): copy app to `dist/`, bundle Supabase, copy QR/pdf.js assets and licenses, generate public configuration, join the app’s own modules into one minified `dist/app.js` (Supabase, QR and pdf.js stay separate), scan for server secrets. `npm start` serves the separate source modules. |
 | `npm run test:cloud` | [scripts/verify-cloud.mjs](../scripts/verify-cloud.mjs): separate configured cloud verification. |
 | [Dockerfile](../Dockerfile), [docker-compose.yml](../docker-compose.yml) | Key-free container startup and loopback port 8080. |
 | [vercel.json](../vercel.json) | Static output, API runtimes/region, headers and build checks. |
@@ -281,3 +281,7 @@ Retained shared expense reviews: `public/shared-ledger-ui.js` validates the revi
 ## Combined Home/About review · 13 December 2026
 
 Home gives a short explanation and hides first-group steps until an empty account directory loads. Optional device-only groups and backup/export/history/reset controls are under collapsed About sections. Existing IDs/data remain. Opening a device group closes About. Diagnostic writes/retention continue without the Home upload-status line. `workspace-home.test.js` covers the document structure. This UI is independently committed on `fix/personal-home-about`; no input moderation is included.
+
+### Combined UI/recovery release verification
+
+The built `dist/app.js` includes the same group recovery and recipient-settlement controllers as source. Vendor Supabase/QR/pdf.js modules stay lazy. `verify-finale-browser.mjs` checks diagnostic events without expecting a Home status line; with a fictional configured build, `SERVE_DIST=1` runs it and the membership/group-recovery rehearsals against the bundled artifact.

@@ -124,7 +124,7 @@ main { min-width: 0; }
 .bottom-nav { position: absolute; left: 28px; top: 20px; width: 212px; display: grid; gap: 2px; }
 .bottom-nav button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border-radius: var(--r-control); background: transparent; color: var(--muted); font-size: 17px; font-weight: 600; text-align: left; }
 .bottom-nav button[aria-current=page] { background: var(--pen-wash); color: var(--pen-deep); }
-.bottom-nav svg, .voice-actions svg, #addExpenseButton svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.bottom-nav svg, .voice-actions svg, #addExpenseButton svg, #typeCommand svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 #ledgerStatus { background: transparent; padding: 0; margin-bottom: 16px; font-size: 15px; }
 #ledgerStatus:empty { display: none; }
 #reloadLedger { margin-bottom: 16px; }
@@ -153,12 +153,19 @@ main { min-width: 0; }
 #addExpenseButton, #startVoice, #khataVoice, #speakSharedDetail, .mic { border-radius: 999px; background: var(--yellow); border-color: var(--yellow); color: var(--ink); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #addExpenseButton { min-height: 72px; padding: 10px 32px 10px 26px; font-size: 21px; font-weight: 700; gap: 12px; }
 #addExpenseButton svg { width: 28px; height: 28px; }
-#pageVoicePrivacy, .voice-privacy { font-size: 14px; color: var(--muted); margin: 0; }
+.speak-more p, .voice-privacy { font-size: 14px; color: var(--muted); margin: 0; }
 #voiceTraceStatus:empty { display: none; }
-#typeCommand { min-height: 0; padding: 12px 3px; margin: -12px 0; font-size: 15px; }
+/* One line, one highlighted way to type; the details open on request. */
+.speak-more summary { list-style: none; display: flex; flex-wrap: wrap; column-gap: 8px; width: fit-content; padding: 10px 0; line-height: 24px; color: var(--muted); font-weight: 500; }
+.speak-more summary::-webkit-details-marker { display: none; }
+.speak-more :is(.more, .less) { color: var(--pen); font-weight: 600; white-space: nowrap; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.speak-more[open] .more, .speak-more:not([open]) .less { display: none; }
+.speak-more p { max-width: 68ch; padding-bottom: 8px; }
+#typeCommand { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 2px 0 6px; padding: 10px 20px 10px 16px; border-radius: var(--r-control); background: var(--pen-wash); color: var(--pen-deep); font-size: 19px; font-weight: 700; }
+#typeCommand svg { width: 26px; height: 26px; }
 /* A few letters on the landing page are not worth the Devanagari font file. */
 .landing [lang=hi] { font-family: 'Nirmala UI', 'Noto Sans Devanagari', 'Kohinoor Devanagari', sans-serif; }
-.voice-privacy summary { width: fit-content; min-height: 36px; padding: 6px 0; font-size: 14px; }
+.voice-privacy summary { width: fit-content; min-height: 36px; padding: 6px 0; font-size: 14px; font-weight: 500; color: var(--muted); }
 .voice-privacy p { margin: 0 0 6px; }
 #pageVoiceStatus { margin: 10px 0 0; font-weight: 600; color: var(--ink); }
 :is(#addExpenseButton, #startVoice, #khataVoice)[aria-pressed=true] { transform: none; }

@@ -1,6 +1,7 @@
 import { mkdir, cp, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { frontendApi } from '../public/account.js';
 const output = new URL('../dist/', import.meta.url);
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
@@ -30,7 +31,14 @@ const clerkKey=process.env.CLERK_PUBLISHABLE_KEY;
 if(clerkKey){
   if(!/^pk_(?:test|live)_[A-Za-z0-9+/=_-]+$/.test(clerkKey))throw Error('CLERK_PUBLISHABLE_KEY must be a Clerk publishable key (pk_test_ or pk_live_). Secret keys are forbidden in the browser build.');
   await writeFile(new URL('auth-config.js',output),`export default ${JSON.stringify({publishableKey:clerkKey})};\n`);
+  // Open the connection to Clerk while the app loads, so “Checking your sign-in…” ends sooner.
+  const clerkHost=frontendApi(clerkKey),page=new URL('index.html',output),html=await readFile(page,'utf8');
+  if(clerkHost)await writeFile(page,html.replace('</head>',`  <link rel="preconnect" href="https://${clerkHost}" crossorigin>\n</head>`));
 }
+// One small file instead of 90-odd modules fetched import by import. It is built from the copied app, after the two
+// public config files above are written. Supabase, QR and pdf.js stay separate and still load only when needed.
+const separateVendors={name:'separate-vendors',setup({onResolve}){onResolve({filter:/\/vendor\//},({path})=>({path:'./vendor/'+path.split('/').pop(),external:true}));}};
+await build({entryPoints:[fileURLToPath(new URL('app.js',output))],outfile:fileURLToPath(new URL('app.js',output)),allowOverwrite:true,bundle:true,plugins:[separateVendors],format:'esm',platform:'browser',charset:'utf8',minify:true});
 // Exercise the actual review UI on a phone without connecting a preview to live accounts.
 if(process.env.VERCEL_ENV==='preview' && process.env.VERCEL_GIT_COMMIT_REF==='fix/hindi-group-expense-review'){
   const form=await readFile(new URL('./preview/hindi-form.html',import.meta.url),'utf8');

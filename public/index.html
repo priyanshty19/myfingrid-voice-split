@@ -67,8 +67,8 @@
         <p id="pageVoiceStatus" class="field-hint" role="status" aria-live="polite" hidden></p>
         <div id="pageVoiceWords" class="live-words" hidden><p class="eyebrow">HEARING</p><p id="pageVoiceText"></p><p id="pageVoiceHindi" class="hindi-words" lang="hi"></p></div>
         <div class="speak-notes">
-
-          <p id="pageVoicePrivacy" class="field-hint">Speak English, Hindi or Hinglish. Review before saving. Speech uses external services. <button id="typeCommand" class="text-button" type="button">Type instead</button></p>
+          <details class="speak-more"><summary><span id="pageVoicePrivacy">Speak English, Hindi or Hinglish</span> <span class="more">Read more</span><span class="less">Read less</span></summary><p class="field-hint">Speech uses external services; review before saving. Personal voice diagnostics keep transcribed words and review actions in a private seven-day window.</p></details>
+          <button id="typeCommand" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14h8"/></svg>Type instead</button>
           <details class="voice-privacy"><summary>Voice &amp; privacy</summary><p class="field-hint">Groq voice transcription sends your completed recording to Groq. The app does not store audio. Browser dictation is used when Groq is not configured and may use an external speech service. Groq interpretation also receives your words and relevant group/member names; processing may occur outside India. Personal voice words and review actions are kept privately for seven days for troubleshooting. On first use, allow microphone access, then tap again if the prompt interrupts.</p></details>
         </div>
       </section>

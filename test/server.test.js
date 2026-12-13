@@ -47,6 +47,13 @@ test('the stylesheet’s fonts are served from this site as fonts', async () => 
     assert.equal(font.headers.get('content-type'), 'font/woff2');
   }
 });
+test('the speak card stays short: the speech notice opens with Read more, above Type instead and Voice & privacy', async () => {
+  const card = (await (await fetch(base + '/')).text()).match(/<section class="speak-panel"[\s\S]*?<\/section>/)[0];
+  const notice = card.match(/<details class="speak-more">([\s\S]*?)<\/details>/)[1];
+  assert.match(notice, /Speak English, Hindi or Hinglish<\/span> <span class="more">Read more/);
+  assert.match(notice, /Speech uses external services; review before saving\. Personal voice diagnostics keep transcribed words and review actions in a private seven-day window\./);
+  assert.ok(card.indexOf('speak-more') < card.indexOf('id="typeCommand"') && card.indexOf('id="typeCommand"') < card.indexOf('class="voice-privacy"'));
+});
 test('the simulated pay page and the local QR library load', async () => {
   const page = await fetch(`${base}/pay/?t=${'a'.repeat(32)}`);
   assert.equal(page.status, 200);

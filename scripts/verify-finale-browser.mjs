@@ -158,7 +158,7 @@ async function verify(width,height) {
     await go.waitFor();assert.ok(await go.isDisabled());
     await go.evaluate(node=>node.onclick());
     assert.equal(writes.length,2);assert.equal(uploads,10);assert.deepEqual(errors,[]);
-    await page.locator('#voiceTraceStatus').filter({hasText:'diagnostics stored'}).waitFor({state:'attached'});
+    assert.equal(await page.locator('#voiceTraceStatus').count(),0,'Home omits diagnostic status; authenticated trace events remain verified below');
     assert.ok(voiceEvents.some(e=>e.stage==='transcript_received'&&e.transcript===spoken));
     assert.ok(voiceEvents.some(e=>e.stage==='expense_review'));
     assert.ok(voiceEvents.some(e=>e.stage==='action_failed'&&e.details.operation==='saveExpenses'));
