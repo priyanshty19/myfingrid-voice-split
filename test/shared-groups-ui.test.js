@@ -581,3 +581,36 @@ test('a delayed word update cannot overwrite newer edits while refreshing the di
  f.$('sharedVoiceWords').value=text.replace('100','175');f.$('sharedVoiceWords').oninput();release();await tick();await tick();
  assert.match(f.$('sharedVoiceWords').value,/175/);assert.equal(f.writes.length,0);f.screen.dispose();
 });
+
+for(const words of [
+ 'Make a group named Harbour where me and Kabir split 240 rupees in a 60-40 ratio, for which I made the full payment of 240 for ferry.',
+ 'Meke a group named Harbour jisamen maine aur Kabir ne 60-40 ke ratio mein 240 rupaye kare hain jiska main payment maine kiya tha 240 for ferry',
+ 'नया ग्रुप का नाम सफर है जिसमें मैं और कबीर ने ६०-४० के अनुपात में २४० रुपये खर्च किए हैं जिसका पूरा भुगतान मैंने किया था २४० फेरी के लिए।'
+])test('editing after manual recovery rebuilds relative group facts and keeps linked people · '+words.slice(0,24),async()=>{
+ const cache=new Map(),storage={getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};
+ const f=await fixture(()=>{},storage,async()=>{throw Object.assign(Error('Unverified fields'),{status:422});});
+ f.screen.offerVoice('I paid 240 for ferry');await tick();await tick();
+ descendants(f.$('sharedLedgerBody')).find(n=>n.textContent==='Create a new group').onclick();await tick();
+ f.$('sharedVoiceWords').value=words;f.$('sharedVoiceWords').oninput();f.$('sharedVoiceForm').onsubmit(event);await tick();await tick();
+ assert.equal(f.$('sharedGroupName').value,words.startsWith('नया')?'सफर':'Harbour');
+ const note=()=>f.$('sharedExpenseNotes').children.map(n=>n.textContent).join(' ');
+ assert.match(note(),/₹240.*Paid by you/);assert.match(note(),/60 parts.*40 parts/);assert.equal(f.writes.length,0);
+ if(!f.$('confirmSharedIntent').hidden)f.$('confirmSharedIntent').onclick();
+ f.$('sharedUsername').value='kabir';f.$('lookupSharedUsername').onclick();await tick();descendants(f.$('sharedLookupResult')).find(n=>n.tagName==='BUTTON'&&n.textContent.startsWith('Link @kabir to ')).onclick();
+ f.$('sharedGroupName').value='Our edited outing';f.$('sharedGroupName').oninput();
+ f.$('sharedVoiceWords').value=words.replace('60-40','55-45').replace('६०-४०','५५-४५');f.$('sharedVoiceWords').oninput();f.$('sharedVoiceForm').onsubmit(event);await tick();await tick();
+ assert.equal(f.$('sharedGroupName').value,'Our edited outing');assert.match(note(),/55 parts.*45 parts/);assert.equal(f.$('sharedSelectedPeople').children.length,1);assert.equal(f.writes.length,0);
+ if(!f.$('confirmSharedIntent').hidden)f.$('confirmSharedIntent').onclick();
+ await f.submit();assert.deepEqual(f.writes.map(w=>w.action),['create']);
+ const row=JSON.parse(cache.get('voicesplit:shared-review:'+A+':'+G)).rows[0];assert.equal(row.amountText,'240');assert.equal(row.payer,A);assert.equal(row.mustReview,undefined);assert.deepEqual(row.participants,[A,B]);assert.deepEqual(row.split,{method:'shares',entries:[{memberId:A,weight:55},{memberId:B,weight:45}]});f.screen.dispose();
+});
+
+test('successful interpretation after a word update preserves the already edited group name and linked account',async()=>{
+ const words='Create a group named Harbour with Kabir';let calls=0;
+ const f=await fixture(()=>{},undefined,async()=>{if(++calls===1)throw Object.assign(Error('Unverified'),{status:422});return {result:{kind:'create_group',groupName:'Harbour',memberNames:['Kabir'],speakerText:null,expenses:[]}};});
+ f.screen.offerVoice(words);await tick();await tick();
+ f.$('sharedUsername').value='kabir';f.$('lookupSharedUsername').onclick();await tick();descendants(f.$('sharedLookupResult')).find(n=>n.textContent==='Link @kabir to Kabir').onclick();
+ f.$('sharedGroupName').value='Our chosen name';f.$('sharedGroupName').oninput();
+ f.$('sharedVoiceWords').value=words;f.$('sharedVoiceForm').onsubmit(event);await tick();await tick();await tick();
+ assert.equal(calls,2);assert.equal(f.$('sharedGroupName').value,'Our chosen name');assert.equal(f.$('sharedSelectedPeople').children.length,1);assert.equal(f.writes.length,0);f.screen.dispose();
+});
