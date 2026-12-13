@@ -135,3 +135,44 @@ test('general named ratios retain different totals, purposes and weights without
   const parts=computeSplit(Math.round(Number(total)*100),note.split,'@me');assert.equal(parts.reduce((s,p)=>s+p.amount,0),Math.round(Number(total)*100));assert.deepEqual(note.split.entries.map(p=>p.weight),[a,b]);
  }
 });
+
+const relativeRatioStories=[
+ ['Make a group named Harbour where me and Kabir split 240 rupees in a 60-40 ratio, for which I made the full payment of 240 for ferry.','Harbour','Kabir'],
+ ['Make a group named Harbour jisamen maine aur Kabir ne 60-40 ke ratio mein 240 rupaye kare hain jiska main payment maine kiya tha 240 for ferry','Harbour','Kabir'],
+ ['नया ग्रुप का नाम सफर है जिसमें मैं और कबीर ने ६०-४० के अनुपात में २४० रुपये खर्च किए हैं जिसका पूरा भुगतान मैंने किया था २४० फेरी के लिए।','सफर','कबीर']
+];
+for(const [words,name,person] of relativeRatioStories)test('relative group story keeps repeated total and preceding ratio · '+words.slice(0,30),()=>{
+ const cmd=sharedVoiceCommand(words);assert.equal(cmd?.kind,'create');assert.equal(cmd.name,name);assert.deepEqual(cmd.spokenPeople,[person]);
+ const [row]=cmd.expenseNotes;assert.equal(cmd.expenseNotes.length,1);assert.equal(row.amountText,'240');assert.equal(row.payer,'@me');assert.equal(row.description,person==='कबीर'?'फेरी':'ferry');
+ assert.deepEqual(row.participants,['@me',person]);assert.deepEqual(row.split,{method:'shares',entries:[{memberId:'@me',weight:60},{memberId:person,weight:40}]});assert.equal(row.mustReview,false);
+});
+test('damaged creation retains literal facts behind intent confirmation; ratio edits are not fixed to old weights',()=>{
+ const text=relativeRatioStories[1][0].replace('Make a group','Meke a group');
+ const cmd=sharedVoiceCommand(text);assert.equal(cmd.name,'Harbour');assert.equal(cmd.needsIntent,true);assert.equal(cmd.expenseNotes[0].amountText,'240');
+ assert.equal(sharedVoiceCommand(text.replace('60-40','55-45')).expenseNotes[0].split.entries[0].weight,55);
+ for(const prefix of ['Do not ','Maybe ','If '])assert.equal(sharedVoiceCommand(prefix+text).blocked,true);
+});
+
+test('relative payment restatements never swallow conflicting totals, another bill, exclusions or ratio ambiguity',()=>{
+ const original=relativeRatioStories[1][0];
+ for(const changed of [original.replace('tha 240','tha 250'),original.replace('240 for ferry','240 for ferry and 80 for lunch'),original.replace('60-40','60-40-10'),original.replace('ratio mein','ratio mein equally'),original.replace('ratio mein','ratio mein excluding Kabir')]){
+  const command=sharedVoiceCommand(changed);const row=command.expenseNotes[0];assert.ok(command.blocked||row.mustReview,changed);
+ }
+});
+
+test('a following expense does not inherit the relative bill’s participants or ratio',()=>{
+ const result=sharedVoiceCommand(relativeRatioStories[1][0]+'. Kabir paid 80 for snacks.');
+ assert.equal(result.expenseNotes.length,2);assert.equal(result.expenseNotes[1].amountText,'80');assert.deepEqual(result.expenseNotes[1].participants,[]);assert.equal(result.expenseNotes[1].split,undefined);
+});
+test('unclear allocation keeps known membership, payer and purpose, but contradictory totals stay unset',()=>{
+ const bad=sharedVoiceCommand(relativeRatioStories[1][0].replace('tha 240','tha 250')).expenseNotes[0];
+ assert.equal(bad.amountText,'');assert.equal(bad.payer,'@me');assert.equal(bad.description,'ferry');assert.deepEqual(bad.participants,['@me','Kabir']);assert.equal(bad.mustReview,true);
+ const count=sharedVoiceCommand(relativeRatioStories[1][0].replace('60-40','60-40-10')).expenseNotes[0];assert.equal(count.amountText,'240');assert.deepEqual(count.participants,['@me','Kabir']);assert.equal(count.mustReview,true);
+});
+
+test('a relative payment explanation cannot overwrite an earlier purpose or explicit payer',()=>{
+ for(const text of [
+  'Make a group named Harbour where me and Kabir split 240 rupees for taxi in a 60-40 ratio, for which I made the full payment of 240 for ferry.',
+  'Make a group named Harbour where me and Kabir split 240 rupees in a 60-40 ratio and I paid 240, for which Kabir made the full payment of 240 for ferry.'
+ ]){const c=sharedVoiceCommand(text);assert.ok(c.blocked||c.expenseNotes.some(r=>r.mustReview||r.issue));}
+});

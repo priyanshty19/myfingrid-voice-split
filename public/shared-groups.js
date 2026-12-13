@@ -411,8 +411,8 @@ export function createSharedGroups({doc,getAccount,getProfile,openDialog,fetcher
         if(!proposal||proposal.kind!=='create')throw Error('Review needed.');
         if(parsed.spokenPeople?.some(n=>!proposal.spokenPeople.some(p=>p.toLowerCase()===n.toLowerCase()))||(parsed.name&&proposal.name!==parsed.name)||(parsed.expenseNotes?.length||0)>(proposal.expenseNotes?.length||0))throw Error('Review needed.');
         if(parsed.spokenPeople?.length&&!parsed.blocked&&proposal.spokenPeople.length!==parsed.spokenPeople.length)throw Error('Review the group members explicitly.');
-        proposal.expenseNotes=mergeSharedAIFields(parsed.expenseNotes||[],proposal.expenseNotes||[]);
-        trace('shared_interpretation_complete',{kind:'create',rows:proposal});void offer(text,originGroupId,proposal,review.checkedAccounts).catch(err=>error(err.message));
+        proposal.expenseNotes=mergeSharedAIFields(parsed.expenseNotes||[],proposal.expenseNotes||[]);proposal.needsIntent ||= review.needsIntent;
+        trace('shared_interpretation_complete',{kind:'create',rows:proposal});void offer(text,originGroupId,proposal,review.checkedAccounts,review).catch(err=>error(err.message));
       }).catch(()=>{if(draft===review&&!review.saving&&review.requestId===snapshot)error(parsed.issue||'Your words and details are kept. Complete the group name, exact accounts and expense details below.');}).finally(()=>{clearTimeout(timer);if(draft===review){reveal();void resolveSpoken(review);}});
     }
     else void resolveSpoken(review);

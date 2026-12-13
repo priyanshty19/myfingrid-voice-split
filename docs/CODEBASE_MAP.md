@@ -285,3 +285,7 @@ Home gives a short explanation and hides first-group steps until an empty accoun
 ### Combined UI/recovery release verification
 
 The built `dist/app.js` includes the same group recovery and recipient-settlement controllers as source. Vendor Supabase/QR/pdf.js modules stay lazy. `verify-finale-browser.mjs` checks diagnostic events without expecting a Home status line; with a fictional configured build, `SERVE_DIST=1` runs it and the membership/group-recovery rehearsals against the bundled artifact.
+
+### Relative naming and repeated-payment recovery
+
+`personal-group-words.js` retains group/member candidates from relative clauses (`where`, `जिसमें`, Hinglish variants), including damaged action words behind intent confirmation. `group-expense-notes.js` reconciles explicit payment restatements with the declared bill, treats ratios as allocations, preserves independent known fields on conflict, checks original exclusions and scopes initial participants to the first expense. `shared-groups.js` passes the retained review through successful augmentation so manual names and links survive. `verify-relative-group-browser.mjs` covers all three language styles from rejected Home interpretation through edited review to one confirmed exact-paise save using fictional browser fixtures.

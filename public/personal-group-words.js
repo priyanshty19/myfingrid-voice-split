@@ -17,6 +17,22 @@ export function namedGroupConversation(source) {
   };
 }
 
+// Relative clauses can name the group, its ordered participants and the bill in one sentence.
+// A damaged action word keeps the literal candidate, but never authorizes creation.
+function relativeGroupConversation(source){
+  const match=source.match(/(?:group\s+(?:named|called|name|ka\s+naam)|ग्रुप\s+(?:का\s+)?नाम)\s+(.+?)\s+(?:where|in which|jisamen|jisme[n]?|jismein|जिसमें)\s+([\s\S]+)$/iu);
+  if(!match)return null;
+  const body=numericAmounts(match[2]),boundary=body.search(/\b(?:split|share|paid|spent)\b|\d[\d,.]*\s*(?:[-:]|rupees?\b|rupaye?\b|रुपये|रुपए)|खर्च/iu);
+  if(boundary<0)return null;
+  const list=body.slice(0,boundary).trim().replace(/\s+(?:ne|ने)$/iu,'').replace(/[ ,]+$/u,'');
+  const all=list.split(/\s*(?:,|\band\b|\baur\b|और)\s*/iu).map(n=>n.trim()).filter(Boolean);
+  const isSelf=n=>/^(?:I|me|myself|main|mai|maine|meine|मैं|मैंने)$/iu.test(n);
+  if(!all.length)return null;
+  return {name:match[1].replace(/\s+(?:hai|hoga|है|होगा)$/iu,'').trim(),names:all.filter(n=>!isSelf(n)),
+    participants:all.map(n=>isSelf(n)?'@me':n),tail:match[2],includesSelf:all.some(isSelf),
+    needsIntent:!/\b(?:create|make|start|naya|new)\b|नया|बनाओ|बना दो|बनाना/iu.test(source.slice(0,match.index))};
+}
+
 // A compact naming statement may use a damaged creation verb. Preserve its literal facts,
 // but require a separate new-group confirmation unless the action was explicit.
 function compactGroupConversation(source){
@@ -39,6 +55,7 @@ function compactGroupConversation(source){
 // Naming + a declared member list identify a group story even when ASR damages the group noun.
 // A missing action/trip cue stays a focused intent question rather than selecting an existing ledger.
 export function declaredGroupConversation(source){
+  const relative=relativeGroupConversation(source);if(relative)return relative;
   const compact=compactGroupConversation(source);if(compact)return compact;
   const compound=source.match(/\b(?:create|make|start)\s+(?:a\s+)?(?:new\s+)?group\s+(?:named|called)\s+(.+?)\s+and\s+(?:(?:create|add|record)\s+)?(?:a\s+)?(?:shared\s+)?expense\s+(?:between|among)\s+(.+?)[.!।]\s*([\s\S]+)$/iu);
   if(compound){
