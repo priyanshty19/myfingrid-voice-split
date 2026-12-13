@@ -33,6 +33,11 @@ function restatedBill(source,participants){
 
 function billWords(source,names){
   let text=numericAmounts(source);
+  text=text.replace(/^I\s+(?:want|need|would like)\s+to\s+(?:make|create|add|record)\s+(?:a\s+)?(?:split|expense|transaction|bill)\s+(?:of\s+)?(.+?)\s+for\s+(.+?)\s+(?:done|paid)\s+by\s+(.+?)(?=\s+(?:split|ratio)\b|$)/iu,
+    (_,total,purpose,payer)=>(self.test(payer)?'I':payer)+' paid '+total+' for '+purpose);
+  text=text.replace(/^(?:main|mai|मैं)\s+(.+?)\s+(?:ka|का)\s+(?:split|स्प्लिट)\s+(.+?)\s+(?:ke liye|के लिए)\s+(?:karna chahta hoon|करना चाहता हूँ)\s+(?:payment|भुगतान)\s+(.+?)\s+(?:kiya|किया)\s+(?:hai|है)\s+/iu,
+    (_,total,purpose,payer)=>(/^(?:maine|meine|मैंने)$/iu.test(payer)?'I':payer.replace(/\s+(?:ne|ने)$/iu,''))+' paid '+total+' for '+purpose+' ');
+  text=text.replace(/\bsplit is to be done (?:into|in)\b/giu,'split in').replace(/अनुपात/gu,'ratio');
   // Normalize grammar only. The original source remains attached to the draft.
   text=text.replace(/^(maine|meine|mene|मैंने|मैने|humne|hamne|हमने)\s+(\d[\d,.]*(?:\s*(?:rupaye?|rupees?|रुपए|रुपये))?)\s+(?:(?:pay|पे|खर्च)\s+)?(?:kare|kiye|kiya|diye|करे|किए|किया|दिए)(?:\s+(?:hain|hai|है|हैं))?\s+(.+?)\s+(?:ke liye|के लिए)(?=\s|[,;.!।]|$)/iu,
     (_,payer,total,purpose)=>(/^(?:humne|hamne|हमने)$/iu.test(payer)?'We':'I')+' paid '+total+' for '+purpose);
@@ -43,10 +48,14 @@ function billWords(source,names){
   const weights=ratio[1].split(/\s*(?::|to)\s*/iu).map(Number),tail=text.slice(ratio.index+ratio[0].length);
   const people=[...names,'me','my','mine','I','mera','mere','मेरा','मेरे'].sort((a,b)=>b.length-a.length).map(escape).join('|');
   const pattern=new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_@])(${people})\s+(?:(?:ka|ke|ki|का|के|की|share(?: is)?|['’]s)\s+)?(\d{1,3})(?![\p{L}\p{M}\p{N}])`,'giu');
-  const pairs=[...tail.matchAll(pattern)].map(m=>({name:self.test(m[1])?'@me':m[1],weight:Number(m[2])}));
-  if(!pairs.length)return {text};
-  const residue=tail.replace(pattern,' ').replace(/\b(?:and|aur|mein|me)\b|और|में|[\s,.;!।]/giu,'');
-  const consistent=!residue&&pairs.length===weights.length&&new Set(pairs.map(p=>p.name.toLowerCase())).size===pairs.length&&pairs.every((p,i)=>p.weight===weights[i]);
+  const reverse=new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}_@])(\d{1,3})\s+(${people})(?![\p{L}\p{M}\p{N}_@])`,'giu');
+  const candidates=[[pattern,false],[reverse,true]].map(([expression,reversed])=>{
+    const pairs=[...tail.matchAll(expression)].map(m=>({name:self.test(m[reversed?2:1])?'@me':m[reversed?2:1],weight:Number(m[reversed?1:2])}));
+    const residue=tail.replace(expression,' ').replace(/\b(?:and|aur|mein)\b|और|में|[\s,.;!।]/giu,'');
+    return {pairs,complete:!residue&&pairs.length===weights.length&&new Set(pairs.map(p=>p.name.toLowerCase())).size===pairs.length&&pairs.every((p,i)=>p.weight===weights[i])};
+  });
+  if(candidates.every(c=>!c.pairs.length))return {text};
+  const chosen=candidates.find(c=>c.complete)||candidates[0],pairs=chosen.pairs,consistent=chosen.complete;
   // Repeated named weights are evidence for the ratio, not another bill or rupee allocation.
   const head=text.slice(0,ratio.index).replace(/[\s,]+(?:(?:and|aur|और)\s+)?(?:(?:woh|wo|vo|वो|it|that)\s+)?(?:(?:unequally|unequal|asamaan|असमान)\s+)?(?:split|बंटेगा|बाँटेंगे|बांटेंगे)\s*(?:(?:hoga|honge|होंगे|होगा)\s+)?(?:in\s*)?$/iu,'').replace(/\s+in\s*$/iu,'').trim();
   if(!consistent)return {text:head,issue:'The ratio and named shares disagree. Check each person’s part.',ratio:weights};

@@ -289,3 +289,7 @@ The built `dist/app.js` includes the same group recovery and recipient-settlemen
 ### Relative naming and repeated-payment recovery
 
 `personal-group-words.js` retains group/member candidates from relative clauses (`where`, `जिसमें`, Hinglish variants), including damaged action words behind intent confirmation. `group-expense-notes.js` reconciles explicit payment restatements with the declared bill, treats ratios as allocations, preserves independent known fields on conflict, checks original exclusions and scopes initial participants to the first expense. `shared-groups.js` passes the retained review through successful augmentation so manual names and links survive. `verify-relative-group-browser.mjs` covers all three language styles from rejected Home interpretation through edited review to one confirmed exact-paise save using fictional browser fixtures.
+
+### Expense/member boundary hotfix
+
+`personal-group-words.js` separates a self-expense continuation from coordinated member lists before parsing invitation candidates. `group-expense-notes.js` normalizes requested split wording only with an explicit payer claim and validates both named-ratio word orders. `shared-group-voice.js` blocks unseparated long statements without turning them into lookup targets. The relative-group browser rehearsal includes English, Hindi and Hinglish requested splits through word editing and a single confirmed save.

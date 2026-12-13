@@ -176,3 +176,14 @@ test('a relative payment explanation cannot overwrite an earlier purpose or expl
   'Make a group named Harbour where me and Kabir split 240 rupees in a 60-40 ratio and I paid 240, for which Kabir made the full payment of 240 for ferry.'
  ]){const c=sharedVoiceCommand(text);assert.ok(c.blocked||c.expenseNotes.some(r=>r.mustReview||r.issue));}
 });
+
+const requestedSplitStories=[
+ ['Create a group named Outing with kabir and me and I want to make a split of 240 for ferry done by me split is to be done into ratio of 60 to 40 60 me 40 kabir','Outing','kabir','ferry'],
+ ['Create a group named Outing with kabir and me and main 240 ka split ferry ke liye karna chahta hoon payment maine kiya hai split 60 to 40 ratio mein 60 mera 40 kabir','Outing','kabir','ferry'],
+ ['नया ग्रुप का नाम सफर होगा. उस ग्रुप में लोग होंगे कबीर और मैं और मैं २४० का स्प्लिट फेरी के लिए करना चाहता हूँ भुगतान मैंने किया है अनुपात ६०:४० ६० मेरे ४० कबीर','सफर','कबीर','फेरी']
+];
+for(const [words,name,person,purpose] of requestedSplitStories)test('expense instructions are not member names · '+words.slice(0,36),()=>{
+ const c=sharedVoiceCommand(words);assert.equal(c.name,name);assert.deepEqual(c.spokenPeople,[person]);assert.equal(c.blocked,false);assert.equal(c.expenseNotes.length,1);
+ const row=c.expenseNotes[0];assert.equal(row.amountText,'240');assert.equal(row.payer,'@me');assert.equal(row.description,purpose);assert.equal(row.mustReview,false);
+ assert.deepEqual(row.split,{method:'shares',entries:[{memberId:'@me',weight:60},{memberId:person,weight:40}]});
+});

@@ -614,3 +614,14 @@ test('successful interpretation after a word update preserves the already edited
  f.$('sharedVoiceWords').value=words;f.$('sharedVoiceForm').onsubmit(event);await tick();await tick();await tick();
  assert.equal(calls,2);assert.equal(f.$('sharedGroupName').value,'Our chosen name');assert.equal(f.$('sharedSelectedPeople').children.length,1);assert.equal(f.writes.length,0);f.screen.dispose();
 });
+
+test('the split instruction never becomes an invitation target and known account links survive updating it',async()=>{
+ const f=await fixture(()=>{},undefined,async()=>{throw Object.assign(Error('Unverified fields'),{status:422});});
+ const words='Create a group named Harbour with kabir and me and I want to make a split of 240 for ferry done by me split is to be done into ratio of 60 to 40 60 me 40 kabir';
+ f.screen.offerVoice(words);await tick();await tick();assert.equal(f.$('sharedGroupName').value,'Harbour');
+ assert.doesNotMatch(f.$('confirmSharedGroup').textContent,/I want/);assert.doesNotMatch(f.$('sharedLookupStatus').textContent,/I want/);
+ f.$('sharedUsername').value='kabir';f.$('lookupSharedUsername').onclick();await tick();descendants(f.$('sharedLookupResult')).find(n=>n.tagName==='BUTTON'&&n.textContent.startsWith('Link @kabir to ')).onclick();
+ assert.equal(f.$('confirmSharedGroup').textContent,'Good to go');
+ f.$('sharedVoiceWords').value=words.replace('240','300');f.$('sharedVoiceWords').oninput();f.$('sharedVoiceForm').onsubmit(event);await tick();await tick();
+ assert.equal(f.$('confirmSharedGroup').textContent,'Good to go');assert.equal(f.$('sharedSelectedPeople').children.length,1);assert.match(f.$('sharedExpenseNotes').children.map(n=>n.textContent).join(' '),/₹300.*Paid by you/);assert.equal(f.writes.length,0);f.screen.dispose();
+});
