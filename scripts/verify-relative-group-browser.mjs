@@ -49,7 +49,7 @@ async function verify(width,height,words){
   if(await page.locator('#confirmSharedIntent').isVisible())await page.locator('#confirmSharedIntent').click();
   await page.locator('#sharedUsername').fill('kabir');await page.locator('#lookupSharedUsername').click();await page.locator('#sharedLookupResult').getByRole('button',{name:/^Link @kabir to /}).click();
   await page.locator('#sharedGroupName').fill('Edited outing');if(!await wordsBox.isVisible())await page.locator('#sharedVoiceDetails summary').click();
-  await wordsBox.fill(words.replace('60-40','55-45').replace('६०-४०','५५-४५'));await page.locator('#sharedVoiceForm button[type=submit]').click();await page.locator('#sharedExpenseNotes').filter({hasText:'55 parts'}).waitFor();
+  await wordsBox.fill(words.replace(/(?<!\p{N})(?:60|६०)(?!\p{N})/gu,'55').replace(/(?<!\p{N})(?:40|४०)(?!\p{N})/gu,'45'));await page.locator('#sharedVoiceForm button[type=submit]').click();await page.locator('#sharedExpenseNotes').filter({hasText:'55 parts'}).waitFor();
   assert.equal(await page.locator('#sharedGroupName').inputValue(),'Edited outing');assert.match(await page.locator('#sharedSelectedPeople').textContent(),/@kabir/);
   if(await page.locator('#confirmSharedIntent').isVisible())await page.locator('#confirmSharedIntent').click();await page.locator('#confirmSharedGroup').click();
   const body=page.locator('#sharedLedgerBody'),go=body.getByRole('button',{name:'Good to go',exact:true});await go.waitFor();assert.equal(writes.length,1);assert.equal(await go.isEnabled(),true);
