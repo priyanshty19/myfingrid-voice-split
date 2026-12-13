@@ -5,6 +5,7 @@ import {createSettlementControls,settlementMovements} from './shared-settlement-
 import {receiptTotal} from './receipt-split.js';
 import {parseMoney} from './numbers.js';
 import {balances,money,simplifyBalances,splitEqual,today} from './domain.js';
+import {normalizeSplit} from './split-engine.js';
 import {sharedFinanceIntent} from './shared-finance-intent.js';
 import {outgoingPayment,receivedPayment,receiptSender} from './shared-receipt-voice.js';
 import {addressedGroups,reviewPeople,sharedExpenseRows,stripGroupIntro} from './shared-expense-voice.js';
@@ -175,6 +176,42 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       m.editingWords=false;m.wordChanges=false;m.choiceWords='';edit(m);
     }),retry);
   }
+  function assignRatio(m,row,card,people,changed){
+    const candidates=people.filter(person=>!row.participants.length||row.participants.includes(person.profileId));
+    const picks=row.ratioWeights.map((_,i)=>row.ratioAssignments?.[i]||'');
+    card.append(el('p','Ratio '+row.ratioWeights.join(':')));
+    const feedback=el('p');feedback.className='field-hint';feedback.setAttribute('aria-live','polite');
+    function splitForPicks(){
+      const current=reviewPeople(m.group);
+      if(picks.some(id=>!id||!candidates.some(person=>person.profileId===id)||!current.some(person=>person.profileId===id))){
+        throw Error('Choose a group participant for every part.');
+      }
+      return normalizeSplit({method:'shares',entries:picks.map((memberId,i)=>({memberId,weight:row.ratioWeights[i]}))});
+    }
+    const editable=()=>active(m)&&!m.saving&&!m.review?.payload&&m.review?.rows.includes(row)&&row.ratioWeights?.length;
+    const apply=button('Apply ratio',()=>{
+      if(!editable())return;
+      try{
+        row.split=splitForPicks();row.participants=[...picks];row.ratioWeights=null;row.ratioAssignments=null;
+        row.mustReview=false;row.issue='';changed('split','participants','ratioWeights','mustReview');edit(m);
+      }catch(err){feedback.textContent=err.message;}
+    });
+    function refresh(){
+      if(picks.some(id=>!id)){apply.disabled=true;feedback.textContent='';return;}
+      try{splitForPicks();apply.disabled=false;feedback.textContent='';}
+      catch(err){apply.disabled=true;feedback.textContent=err.message;}
+    }
+    row.ratioWeights.forEach((weight,i)=>{
+      const select=el('select'),placeholder=el('option','Choose participant');placeholder.value='';select.append(placeholder);
+      for(const person of candidates){const option=el('option',label(person));option.value=person.profileId;select.append(option);}
+      select.value=picks[i];select.onchange=()=>{
+        if(!editable())return;
+        picks[i]=select.value;row.ratioAssignments=[...picks];fresh(m);refresh();m.refreshImpact();
+      };
+      field(card,weight+' parts · person '+(i+1),select);
+    });
+    card.append(feedback,apply);refresh();
+  }
   function edit(m){
     body.replaceChildren();sectionTitle('Review expenses · '+m.group.name);status.textContent='';
     const people=reviewPeople(m.group),review=m.review;
@@ -281,7 +318,7 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
           if(conflict.label==='split'){
             const who=id=>people.find(p=>p.profileId===id)?.handle;
             const entries=value.split?.entries.map(e=>'@'+who(e.memberId)+' '+(e.rest?'remainder':value.split.method==='percent'?e.basisPoints/100+'%':value.split.method==='shares'?e.weight+' shares':money(e.amount)));
-            return entries?.join(', ')||('equal between '+value.participants.map(id=>'@'+who(id)).join(', '));
+            return entries?.join(', ')||(value.ratioWeights?.length?'ratio '+value.ratioWeights.join(':')+' · choose who shares it':'equal between '+value.participants.map(id=>'@'+who(id)).join(', '));
           }
           if(conflict.label==='payer')return people.find(p=>p.profileId===value.payer)?.handle||'choose payer';
           if(conflict.label==='amount')return '₹'+value.amountText;
@@ -300,14 +337,15 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
       const payer=el('select'),placeholder=el('option','Choose payer');placeholder.value='';payer.append(placeholder);
       for(const p of people){const opt=el('option',label(p));opt.value=p.profileId;payer.append(opt);}
       payer.value=row.payer;payer.onchange=()=>{row.payer=payer.value;changed('payer');};field(card,'Paid by',payer);
-      card.append(el('p',row.split?'Split by '+row.split.method:'Split equally between'));
-      if(!row.split&&row.participants.length)card.append(button('Edit individual shares',()=>{
+      if(row.ratioWeights?.length)assignRatio(m,row,card,people,changed);
+      else card.append(el('p',row.split?'Split by '+row.split.method:row.mustReview?'Choose who shared this expense':'Split equally between'));
+      if(!row.ratioWeights?.length&&!row.split&&row.participants.length)card.append(button('Edit individual shares',()=>{
         try{
           const custom=splitEqual(parseMoney(row.amountText),row.participants,row.payer);
           row.split={method:'exact',entries:custom.map(s=>({memberId:s.memberId,amount:s.amount}))};row.mustReview=false;changed('split','participants','mustReview');edit(m);
         }catch(err){status.textContent=err.message;}
       }));
-      for(const p of people){
+      for(const p of row.ratioWeights?.length?[]:people){
         const l=el('label'),check=el('input');check.type='checkbox';check.checked=row.participants.includes(p.profileId);check.disabled=Boolean(row.split);
         check.onchange=()=>{row.participants=check.checked?[...row.participants,p.profileId]:row.participants.filter(id=>id!==p.profileId);changed('participants');};
         l.append(check,doc.createTextNode(' '+label(p)));card.append(l);
@@ -321,10 +359,13 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
           try{entry[key]=key==='weight'?Number(v):parseMoney(v);}catch{entry[key]=0;}changed('split','participants');
         });input.inputMode='decimal';
       }
-      if(row.split||row.mustReview)card.append(button('Change to equal split',()=>{row.split=null;row.mustReview=false;row.issue='';changed('split','participants','mustReview');edit(m);}));
+      if(row.split||row.mustReview||row.ratioWeights?.length)card.append(button('Change to equal split',()=>{
+        row.split=null;row.ratioWeights=null;row.ratioAssignments=null;row.mustReview=false;row.issue='';
+        changed('split','participants','ratioWeights','mustReview');edit(m);
+      }));
       cards.push(()=>{
         try {itemFromRow(row,m.group);hint.textContent='';card.removeAttribute?.('aria-invalid');}
-        catch(err){hint.textContent=row.needsClarification||(!row.split&&row.issue)||err.message;card.setAttribute('aria-invalid','true');}
+        catch(err){hint.textContent=row.needsClarification||(!row.ratioWeights?.length&&!row.split&&row.issue)||err.message;card.setAttribute('aria-invalid','true');}
       });
       if(review.rows.length>1)card.append(button('Remove this expense',()=>{review.rows.splice(index,1);fresh(m);edit(m);}));
     });
@@ -426,8 +467,11 @@ export function createSharedLedger({doc,client,getProfile,groups,openDialog,uuid
   }
   async function understand(m,words,provided=null){
     if(!active(m)||!m.review||m.review.payload||!words||(!interpret&&!provided))return;
-    // A complete split missing only its payer needs a focused member choice, not a model guess.
-    if(!provided&&m.review.rows.every(row=>{try{itemFromRow(row.payer?row:{...row,payer:m.owner},m.group);return true;}catch{return false;}}))return;
+    // Resolve missing payers and unnamed ratio parts explicitly in the review.
+    if(!provided&&m.review.rows.every(row=>{
+      if(row.ratioWeights?.length)return true;
+      try{itemFromRow(row.payer?row:{...row,payer:m.owner},m.group);return true;}catch{return false;}
+    }))return;
     const review=m.review,ticket=review.requestId,controller=new AbortController();cancelAI(m);m.aiController=controller;m.interpreting=true;
     const freshReply=()=>active(m)&&m.review===review&&review.requestId===ticket&&!controller.signal.aborted;
     body.replaceChildren(el('p','Preparing your expense review…'));

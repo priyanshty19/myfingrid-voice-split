@@ -35,6 +35,7 @@ export function itemFromRow(row, group) {
   if (row.reviewConflicts?.length) throw Error('Your edits and the new words differ. Choose which '+row.reviewConflicts[0].label+' to use.');
   if (row.needsClarification) throw Error(row.needsClarification);
   if (row.unresolvedNames?.length) throw Error('Which member did you mean by “' + row.unresolvedNames[0] + '”?');
+  if (row.ratioWeights?.length) throw Error('Choose who gets each part of the '+row.ratioWeights.join(':')+' split.');
   if (row.mustReview) throw Error(row.issue || 'Choose the split for this expense.');
   const member = profile => {
     const joined = group.members.find(person => person.profileId === profile);
@@ -161,6 +162,8 @@ export function reviewCorrection(words, rows, group, mappings = {}, choice) {
     }
   } else if (equal) {
     patch.split = null;
+    patch.ratioWeights = null;
+    patch.ratioAssignments = null;
     patch.mustReview = false;
     patch.issue = '';
   } else {
@@ -194,7 +197,7 @@ export function mergeReviewedRows(rows, parsed, sourceRows) {
     used.add(prior);
     const row = rows[prior], original = sourceRows.get(row);
     const merged = {...next,reviewConflicts:[]};
-    const fields = {purpose:['description'],amount:['amountText'],payer:['payer'],date:['date'],split:['split','participants','mustReview']};
+    const fields = {purpose:['description'],amount:['amountText'],payer:['payer'],date:['date'],split:['split','participants','mustReview','ratioWeights']};
     for(const [label,keys] of Object.entries(fields)){
       const select = source => Object.fromEntries(keys.map(key => [key,source[key]]));
       const priorValue=select(row), heardValue=select(next), previousWords=select(original);
@@ -204,6 +207,10 @@ export function mergeReviewedRows(rows, parsed, sourceRows) {
           (row.reviewConflicts?.some(c=>c.label===label) || canonicalJson(heardValue)!==canonicalJson(previousWords))){
         merged.reviewConflicts.push({label,manual:priorValue,heard:heardValue});
       }
+    }
+    if(merged.ratioWeights?.length&&canonicalJson(merged.ratioWeights)===canonicalJson(row.ratioWeights)&&
+        canonicalJson(merged.participants)===canonicalJson(row.participants)){
+      merged.ratioAssignments=structuredClone(row.ratioAssignments);
     }
     if (row.editedFields) merged.editedFields = [...row.editedFields];
     if (row.editId) Object.assign(merged,{editId:row.editId,baseVersion:row.baseVersion});

@@ -38,6 +38,16 @@ export function addressedGroups(text,groups) {
   const prefix=longest('prefix'),suffix=longest('suffix');
   return mentions.filter(m=>(prefix&&m.prefix.length===prefix)||(suffix&&m.suffix.length===suffix)).map(m=>m.group);
 }
+// An expense description can carry the explicit payer as “done by me”.
+function attributedExpense(text, tokenPrefix) {
+  if(/\b(?:not|never|nahi|nahin|\w+n['’]t)\b|नहीं|नही/iu.test(text))return text;
+  const phrase=String.raw`^I\s+(?:had|incurred|made)\s+an?\s+expense\s+of\s+((?:[^.!?।;]|\.(?=\d))+?)\s+(?:for|on)\s+([^.!?।;]+?)\s+(?:done|paid)\s+by\s+(me|myself|${tokenPrefix}[a-z]+)(?=\s*(?:[,.!?;।]|$)|\s+(?:and|split|between|among)\b)`;
+  return text.replace(new RegExp(phrase,'iu'), (_,total,purpose,payer)=>{
+    const subject=/^(?:me|myself)$/iu.test(payer)?'I':payer;
+    return subject+' paid '+total+' for '+purpose;
+  });
+}
+
 // Draft selections use profile IDs. Only server-issued participant IDs enter saved expenses.
 export function sharedExpenseRows(text,group,actor,mappings={}) {
   group=expenseGroup(group);
@@ -95,7 +105,7 @@ export function sharedExpenseRows(text,group,actor,mappings={}) {
   const contributions=contributionRows(words,group,actor,accounts);
   if(contributions)return contributions;
   const rows=expenseClauses(personalExpenseWords(words),prefix).map(chunk=>{
-    const normalized=normalizeExpenseClause(chunk);
+    const normalized=normalizeExpenseClause(attributedExpense(chunk,prefix));
     const count=normalized.text.match(/\ball\s+(two|three|four|five|\d+)\s+of\s+us\b/iu);
     const head=count&&({two:2,three:3,four:4,five:5}[count[1].toLowerCase()]||Number(count[1]));
     const mismatch=Boolean(count&&head!==members.length);
@@ -104,14 +114,18 @@ export function sharedExpenseRows(text,group,actor,mappings={}) {
     const d=session.draft;
     const simpleBetween=/\bsplit (?:that |it )?between\b/iu.test(phrase);
     const unresolvedNames=(session.unresolvedNames||[]).map(labels);
-    const splitUnresolved=!d.split&&['split','repair','unequal'].includes(session.field);
+    const ratio=d._split?.ratio;
+    const splitUnresolved=!d.split&&(ratio||['split','repair','unequal'].includes(session.field));
+    const ratioWeights=!d.split&&!mismatch&&!d.clarification&&!normalized.issue&&!unresolvedNames.length&&
+      ratio?.length>=2&&ratio.length<=Math.min(20,members.length)&&ratio.every(weight=>weight>0)&&
+      (!d._names?.length||d.participants?.length===ratio.length)?ratio:null;
     const clarification=labels(normalized.issue||d.clarification||'');
-    const issue=clarification||(mismatch?'Choose participants. The spoken head count differs from the group.':
+    const issue=clarification||(ratioWeights?'Choose who gets each part of the '+ratioWeights.join(':')+' ratio.':mismatch?'Choose participants. The spoken head count differs from the group.':
       unresolvedNames.length?'Which group member did you mean by '+unresolvedNames.join(', ')+'?':
       session.ready||session.field==='method'&&simpleBetween?'':labels(session.detail||session.prompt));
     return {description:labels(d.description).replace(/[,\s]+(?:everyone|everybody|all members)$/iu,'').replace(/[,\s]+$/u,''),amountText:d.amount==null?'':String(d.amount/100),
       date:normalized.date||(d.needsDate?'':d.date||today()),payer:d.paidById||'',participants:mismatch?[]:d.participants||[],
-      split:d.split||null,unresolvedNames,needsClarification:clarification,
+      split:d.split||null,...(ratioWeights?{ratioWeights}:{}),unresolvedNames,needsClarification:clarification,
       mustReview:Boolean(splitUnresolved||!d.split&&!d.method&&d.participants?.length&&!simpleBetween),issue};
   });
   if(rows.length>1&&new Set(rows.map(r=>r.payer)).size>1&&(rows.some(r=>!r.description)||/\b(?:one|same|single)\s+(?:bill|expense)\b|एक ही बिल/iu.test(words))){

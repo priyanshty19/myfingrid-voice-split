@@ -79,3 +79,45 @@ test('incoming payment words identify direction and keep rupees in paise', async
   assert.equal(receiptSender('Piyus',group.members),null);
   assert.equal(receiptSender('Piyush',[group.members[1],{...group.members[2],displayName:'Piyush'}]),null);
 });
+
+test('an attributed bill keeps its payer and total while an unnamed ratio waits for assignments',()=>{
+  const [row]=sharedExpenseRows('I had an expense of 137 rupees for ferry done by me and it is to be split unequally in ratio of 65 to 35.',group,actor);
+  assert.equal(row.description,'ferry');
+  assert.equal(row.amountText,'137');
+  assert.equal(row.payer,actor);
+  assert.deepEqual(row.ratioWeights,[65,35]);
+  assert.equal(row.split,null);
+  assert.equal(row.mustReview,true);
+  assert.deepEqual(row.participants,[]);
+  assert.throws(()=>itemFromRow(row,group),/part.*65:35/i);
+});
+
+test('a named ratio uses spoken order and a grouped ratio never uses roster order',()=>{
+  const [a,b]=group.members;
+  const two={...group,members:[a,b]};
+  const [named]=sharedExpenseRows('I paid ₹137 for ferry. Split unequally in a ratio of 65 to 35 between Piyush and me.',two,actor);
+  assert.deepEqual(named.split?.entries,[{memberId:b.profileId,weight:65},{memberId:a.profileId,weight:35}]);
+  const [everyone]=sharedExpenseRows('I paid ₹137 for ferry. Split in a ratio of 65 to 35 between everyone.',two,actor);
+  assert.equal(everyone.split,null);assert.deepEqual(everyone.ratioWeights,[65,35]);assert.equal(everyone.mustReview,true);
+});
+
+test('ratio recovery preserves a fractional bill and multilingual payer attribution',()=>{
+  for(const words of [
+    'I had an expense of 137.25 rupees for ferry paid by me and it is to be split unequally in a ratio of 65-35.',
+    'Maine ferry ke liye 137.25 rupaye diye. Split karo 65-35 ke ratio mein.',
+    'मैंने फेरी के लिए १३७.२५ रुपये दिए। ६५:३५ के अनुपात में बाँटो।'
+  ]){
+    const [row]=sharedExpenseRows(words,group,actor);
+    assert.equal(row.payer,actor,words);
+    assert.equal(row.amountText,'137.25',words);
+    assert.deepEqual(row.ratioWeights,[65,35],words);
+    assert.equal(row.mustReview,true);
+  }
+});
+
+test('contradictory split methods cannot be resolved by assigning a ratio',()=>{
+  const [row]=sharedExpenseRows('I paid 137 for ferry, split equally between me and Piyush in a ratio of 65 to 35.',group,actor);
+  assert.equal(row.ratioWeights,undefined);
+  assert.match(row.needsClarification,/equal/);
+  assert.throws(()=>itemFromRow(row,group),/equal/);
+});

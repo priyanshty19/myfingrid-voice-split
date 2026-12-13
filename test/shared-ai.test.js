@@ -74,3 +74,11 @@ test('Hindi negative tokens never match letters inside a purpose or person name'
  for(const words of ['हिम्मत ने चाय के 350 रुपये दिए, सब में बराबर बाँटो।','किरण ने मरम्मत के लिए 700 रुपये दिए, सब में बराबर बाँटो।'])assert.equal(isNewSharedFinancialCommand(words),true);
  for(const words of ['मरम्मत का 700 रुपये खर्च मत जोड़ो।','अगर मरम्मत में 700 खर्च हों तो?'])assert.equal(isNewSharedFinancialCommand(words),false);
 });
+
+test('an unnamed ratio requires explicit assignment even when an interpretation supplies a split',()=>{
+ const before={description:'parking',amountText:'127',participants:[],ratioWeights:[70,30],mustReview:true};
+ for(const result of [
+  {...before,participants:['a','b'],ratioWeights:undefined,mustReview:false},
+  {...before,participants:['a','b'],ratioWeights:undefined,split:{method:'shares',entries:[{memberId:'a',weight:70},{memberId:'b',weight:30}]}}
+ ])assert.throws(()=>mergeSharedAIFields([before],[result]),/ratio part/);
+});
