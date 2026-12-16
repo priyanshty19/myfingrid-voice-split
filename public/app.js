@@ -1,3 +1,4 @@
+import {commandTextIssue} from './command-text.js';
 import {createVoiceTrace} from './voice-trace.js';
 import { createSharedVoiceDialog } from './shared-voice-dialog.js';
 import { createSharedGroups } from './shared-groups.js';
@@ -19,12 +20,11 @@ const ownHandle=(groupId,memberId)=>profile?.handle&&memberId&&actors.get(groupI
 import { balanceText } from './conversation.js';
 import { balanceView, paymentView } from './balance-view.js';
 import {commitExpenseBatch,validateBatchDraft} from './expense-batch.js';
-import { WorkspaceFlow, workspaceIntent, commitWorkspaceExpense } from './workspace-voice.js';
+import { WorkspaceFlow, workspaceIntent, commitWorkspaceExpense, isWorkspaceConfirmation } from './workspace-voice.js';
 import { memberName, prompt, previewText, splitLabel, inHindi } from './language.js';
 import { createVoiceSpeech } from './voice-speech.js';
 import { bestHearing, nameVariants } from './best-hearing.js';
 import { bindTapToSpeak } from './tap-to-speak.js';
-import { createCaptureReview } from './capture-review.js';
 import {createInterpreter} from './ai-client.js';
 import {createAIRunner} from './ai-runner.js';
 import { prepareWords } from './auto-language.js';
@@ -51,7 +51,7 @@ let state = snapshot.state;
 const signerReady = deviceSigner();
 let activeGroup = state.groups[0];
 const actors = new Map();
-let flow=null, language='en', micConsent=false, manualDirty=false, cloud=null, cloudConnecting=false, cloudReady=null, cloudRestoreRaw, groupRequest=null, groupRaw;
+let flow=null, language='en', manualDirty=false, cloud=null, cloudConnecting=false, cloudReady=null, cloudRestoreRaw, groupRequest=null, groupRaw;
 let draft = null, entryRaw, selectedExpense = null, saving = false, resetRaw, ledgerChanged = false, editingPreview=false, manualEditor=null, batchEditors=[];
 function element(tag, text, className) {
   const node = document.createElement(tag); node.textContent = text;
@@ -230,11 +230,8 @@ function syncForm(value) {
 let heardHindi='',boxWords={source:'',shown:''};
 function showHindi(id,text,words=language){const hindi=String(text||'').trim()&&!inHindi(words)?toDevanagari(text):'';$(id).textContent=hindi?`हिंदी: ${hindi}`:'';$(id).hidden=!hindi;return hindi;}
 function showWords(text,heard='',words=language){boxWords={source:text,shown:shownWords(text,words,heard)};$('transcript').value=boxWords.shown;$('transcript').lang=inHindi(words)?'hi':'en';}
+const dictationHint=$('voiceHint').textContent;
 const transcriptText=()=>{const value=$('transcript').value;return value===boxWords.shown?boxWords.source:sourceWords(value,boxWords.source,boxWords.shown);};
-function clearLiveWords(){$('pageVoiceWords').hidden=true;$('pageVoiceText').textContent='';$('pageVoiceHindi').textContent='';}
-function resetPageVoice(){
-  $('pageVoiceLabel').textContent='Tap to speak';$('addExpenseButton').disabled=false;$('addExpenseButton').setAttribute('aria-pressed','false');$('addExpenseButton').dataset.voice='idle';clearLiveWords();
-}
 const aiClient=createInterpreter({getToken:async()=>{if(cloudReady)await cloudReady;return cloud?.getAccessToken?.()||null;}});
 const aiRunner=createAIRunner({client:aiClient,currentFlow:()=>flow,onAction:handle,
   onNotice:message=>{voiceTrace.record('interpretation_status',{message});$('aiInterpretationStatus').textContent=message;},
@@ -253,77 +250,39 @@ function offerWorkspaceVoice(text){
   }
   return sharedGroups.offerVoice(text);
 }
-function receiveWords(text,confidence,ticket,captureNotice=''){
-  if(!flow||ticket?.generation!==flow.generation)return;
-  if(offerWorkspaceVoice(text)){aiRunner.cancel();speech.stop();$('expenseDialog').close();return;}
-  flow.captureNotice=captureNotice;flow.wordsChanged=false;const heard=text;text=prepareTranscript(text,true);showWords(text,heard);heardHindi=showHindi('transcriptHindi',heard);const captured=flow;void aiRunner.run(captured,text,ticket,{uncertain:!Number.isFinite(confidence)||confidence===null||confidence<.65,fallback:()=>handle(captured.receiveSpeech(text,confidence,ticket))});
-}
-function speechError(message){$('voiceStatus').textContent=message;$('voiceStatus').dataset.state='error';if(flow){flow.message=prompt('speechError',language);showFlow();}}
-// Business words are shown like Personal ones: Hindi in Devanagari, numeric amounts. The session language follows them.
 const hearKhata=(text,confidence,ticket,notice)=>{const words=prepareWords(text,{spoken:true,fallback:language});language=words.language;khata.hear(words.text,confidence,ticket,notice,shownWords(words.text,language,text));};
-const pageCapture=createCaptureReview({
-  show(result){
-    resetPageVoice();$('pageVoiceStatus').hidden=true;
-    // Business words go to the Khata dialog, which checks its own listening ticket.
-    if(appMode==='khata'){if(result.error)khata.error(result.error);else hearKhata(result.text,null,result.ticket,result.captureNotice);return;}
-    if(!flow||result.ticket&&result.ticket.generation!==flow.generation)return;
-    if(!result.error&&offerWorkspaceVoice(result.text)){speech.stop();flow?.close();flow=null;return;}
-    openDialog($('expenseDialog'));
-    if(result.error)speechError(result.error);else receiveWords(result.text,null,result.ticket,result.captureNotice);
-    $('transcriptDetails').open=true;
-  },
-  cancel(){speech.stop();flow?.close();flow=null;khata.discard();resetPageVoice();clearLiveWords();$('pageVoiceStatus').textContent='Voice entry cancelled. Tap to try again.';}
-});
 // The microphone's state, as speech.js last reported it: tap-to-speak reads it to know whether a tap starts or stops.
 const RECORDING=['starting','listening','speech','ended','restarting'];let voiceState='idle';
 // One tap opens the microphone and the button turns red at once; the status line below still says when to speak.
 const voiceLabel=status=>status==='processing'?'Processing…':status==='ended'?'Tap to review':RECORDING.includes(status)?'Listening… (tap to stop)':'Tap to speak';
-// Known people for the best-of-three pick: khata customers and vendors in Business mode, group members otherwise.
-function hearingNames(){
-  if(groupVoice.groupId)return sharedGroups.hearingNames(groupVoice.groupId);
-  if(appMode==='khata'||khata.isOpen)return ((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases));
-  if(flow?.contextGroup||flow?.expense)return activeGroup.members.filter(m=>m.id!=='you').map(m=>nameVariants(m.name));
-  return sharedGroups.hearingNames();
-}
 const voiceTrace=createVoiceTrace({getAccount:()=>account,getOwner:()=>profile?.id,
   enabled:()=>appMode!=='khata'&&Boolean(account?.signedIn),
 });
 window.addEventListener('error',event=>voiceTrace.record('client_error',{message:String(event.message||'Client error').slice(0,240)}));
 window.addEventListener('unhandledrejection',event=>voiceTrace.record('client_error',{message:String(event.reason?.message||'Uncaught client error').slice(0,240)}));
 window.addEventListener('online',()=>void voiceTrace.flush());
-const speech=createVoiceSpeech(window,{
-  choose:candidates=>bestHearing(candidates,hearingNames()),
-  onRetryAvailable:available=>{$('retryRecording').hidden=!available;$('retryGroupRecording').hidden=!available;},
-  onText(text,confidence,ticket,metadata){voiceTrace.record('transcript_received',{transcript:text});const captureNotice=metadata?.notice;if(groupVoice.receive(ticket,text,captureNotice))return;if(pageCapture.receive({text,confidence,ticket,captureNotice}))return;if(khata.isOpen)hearKhata(text,confidence,ticket,captureNotice);else receiveWords(text,confidence,ticket,captureNotice);},
-  // Live words while recording: beside the page button, in the open dialog, or in the Khata dialog. Shown only; never read until the second tap.
-  onPreview(text,ticket){
-    if(ticket?.sharedVoice)return;
-    const words=prepareWords(text,{spoken:true,fallback:language}),shown=shownWords(words.text,words.language,text);
-    if(pageCapture.active){$('pageVoiceWords').hidden=false;$('pageVoiceText').textContent=shown;$('pageVoiceText').lang=inHindi(words.language)?'hi':'en';showHindi('pageVoiceHindi',text,words.language);}
-    if(khata.isOpen){khata.interim(shown,ticket);return;}
-    if(flow&&ticket?.generation===flow.generation){showWords(words.text,text,words.language);showHindi('transcriptHindi',text,words.language);}
-  },
-  onState(status){
-    voiceTrace.state(status);
-    voiceState=status;const active=RECORDING.includes(status);
-    const messages={restarting:'The browser paused speech. Resuming… wait for Speak now.',starting:'Starting… Allow access if asked.',listening:'Speak now. Tap again when finished.',speech:'Hearing speech… tap again when finished.',ended:'Microphone stopped. Tap to review captured words.',processing:'Processing your words…',idle:'Tap, wait for “Speak now”, speak, then tap again.'};
-    if(groupVoice.groupId){groupVoice.state(status,messages[status]||messages.idle);return;}
-    if(pageCapture.active){
-      $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent=messages[status]||messages.idle;
-      $('addExpenseButton').disabled=status==='processing';$('addExpenseButton').setAttribute('aria-pressed',String(active));$('addExpenseButton').dataset.voice=status;
-      $('pageVoiceLabel').textContent=voiceLabel(status);
-    }
-    $('khataVoice').dataset.voice=khata.isOpen?status:'idle';
-    if(khata.isOpen){khata.status(messages[status]||messages.idle);$('khataVoice').setAttribute('aria-pressed',String(active));$('khataVoiceLabel').textContent=voiceLabel(status);$('khataWords').readOnly=active||status==='processing';}
-    $('voiceStatus').textContent=messages[status] || messages.idle;$('voiceStatus').dataset.state=status;
-    $('startVoice').hidden=false;$('startVoice').disabled=status==='processing'||saving||aiRunner.busy;
-    $('startVoice').setAttribute('aria-pressed',String(active));$('startVoice').dataset.voice=status;$('holdVoiceLabel').textContent=voiceLabel(status);
-    $('transcript').readOnly=active||status==='processing';$('useTranscript').disabled=active||status==='processing'||saving;
-  },
-  onError(message){voiceTrace.record('capture_error',{message});if(groupVoice.error(message))return;if(pageCapture.receive({error:message}))return;if(khata.isOpen)khata.error(message);else speechError(message);}
-}, {allowRetry:()=>appMode==='personal',getVocabulary:()=>appMode==='personal'?hearingNames():[],traceHeaders:()=>voiceTrace.headers(),onDiagnostic:(stage,data)=>voiceTrace.record(stage,data),getToken:async()=>{if(cloudReady)await cloudReady;return cloud?.getAccessToken?.()||null;}});
-function prepareTranscript(text,spoken=false){
-  const words=prepareWords(text,{spoken,fallback:language});
+let speech;
+function businessSpeech(){
+  return speech ??= createVoiceSpeech(window,{
+    choose:candidates=>bestHearing(candidates,((shop.store??khataStore)?.state?.parties??[]).map(p=>nameVariants(p.displayName,p.aliases))),
+    onText(text,confidence,ticket,metadata){
+      if(khata.isOpen)hearKhata(text,confidence,ticket,metadata?.notice);
+    },
+    onPreview(text,ticket){
+      const words=prepareWords(text,{spoken:true,fallback:language}),shown=shownWords(words.text,words.language,text);
+      if(khata.isOpen)khata.interim(shown,ticket);
+    },
+    onState(status){
+      voiceState=status;
+      const active=RECORDING.includes(status),message=voiceLabel(status);
+      $('khataVoice').dataset.voice=khata.isOpen?status:'idle';
+      if(khata.isOpen){khata.status(message);$('khataVoice').setAttribute('aria-pressed',String(active));$('khataVoiceLabel').textContent=message;$('khataWords').readOnly=active||status==='processing';}
+    },
+    onError(message){if(khata.isOpen)khata.error(message);}
+  },{allowRetry:()=>false,getToken:async()=>{if(cloudReady)await cloudReady;return cloud?.getAccessToken?.()||null;}});
+}
+function prepareTranscript(text){
+  const words=prepareWords(text,{fallback:language});
   // Presentation language must not clear an uncertain transcript or invalidate its listening ticket.
   language=words.language;flow.language=language;return words.text;
 }
@@ -358,17 +317,17 @@ function showFlow() {
   $('transcript').placeholder=workspace?'Create a group called Goa trip with Priya and Rahul Sharma.':inHindi(language)?'मैंने 900 रुपये खाने के लिए दिए। राहुल शर्मा और मैं के बीच बराबर बांटो।':'I paid ₹900 for dinner. Split equally between Rahul Sharma and me.';
   $('clarificationChoices').replaceChildren(...(flow.pending || flow.phase==='identity'?[]:flow.choices).map(choice=>{
     const button=element('button',choice.label,choice.suggested?'button suggested':'button');button.type='button';button.disabled=busy;
-    button.onclick=()=>{speech.stop();flow.invalidate();handle(flow.choose(choice.value));};return button;
+    button.onclick=()=>{flow.invalidate();handle(flow.choose(choice.value));};return button;
   }));
   const preview=!flow.batch && !workspace && ['preview','saving'].includes(flow.phase);
   $('batchReview').hidden=!flow.batch;if(flow.batch)renderBatchReview();
   if(flow.workspaceAction)renderWorkspacePreview();
   $('expenseDialog').dataset.stage=flow.batch?'batch':preview?'preview':'entry';
   $('expenseDialog').setAttribute('aria-busy',String(busy));
-  $('startVoice').disabled=busy;$('useTranscript').disabled=busy;
+  $('useTranscript').disabled=busy;
   if($('expenseDialog').dataset.previousPhase!==flow.phase){$('transcriptDetails').open=!preview;$('expenseDialog').dataset.previousPhase=flow.phase;}
   if(flow.pending)$('transcriptDetails').open=true;
-  for(const id of ['transcriptDetails','voiceHint','voiceStatus','startVoice','aiInterpretationStatus','composerSafety'])$(id).hidden=review;
+  for(const id of ['transcriptDetails','voiceHint','aiInterpretationStatus','composerSafety'])$(id).hidden=review;
   if(review){$('assistantText').hidden=false;$('assistantText').textContent=saving?flow.message:'Review the details below. Tap Good to go to save.';}
   $('savePreview').hidden=!preview;$('confirmExpense').disabled=busy || Boolean(flow.wordsChanged) || Boolean(flow.pending&&!flow.pending.previewed);
   $('confirmExpense').textContent='Good to go';
@@ -419,16 +378,16 @@ function handle(action={}) {
   if(action.preview)$('confirmExpense').focus({preventScroll:false});
   if(action.save)saveExpense(action.draft);
 }
-function startEntry(event, expense=null,showDialog=true) {
+function startEntry(event, expense=null) {
   if(!account?.signedIn){void openAccount(event);return false;}
   const privateContext=expense||document.body.dataset.view==='groups'&&document.body.dataset.groupOpen==='true';
   if(!privateContext&&!sharedGroups.listed){
     if(!profile?.handle){void openAccount(event);return false;}
     $('pageVoiceStatus').hidden=false;
     voiceTrace.begin();voiceTrace.record('capture_blocked',{kind:'groups_loading'});voiceTrace.state('idle');
-    $('pageVoiceStatus').textContent='Checking your shared groups. The microphone has not started. Tap again when they are ready.';
+    $('pageVoiceStatus').textContent='Checking your shared groups. Try again when they are ready.';
     void sharedGroups.refresh().then(()=>{
-      if(account?.signedIn)$('pageVoiceStatus').textContent=sharedGroups.listed?'Shared groups ready. Tap to speak or type your command.':'Shared groups could not load. Tap Refresh and try again.';
+      if(account?.signedIn)$('pageVoiceStatus').textContent=sharedGroups.listed?'Shared groups ready. Dictate or type your command.':'Shared groups could not load. Tap Refresh and try again.';
     });
     return false;
   }
@@ -440,66 +399,64 @@ function startEntry(event, expense=null,showDialog=true) {
   $('composerHeading').textContent=expense?'Correct expense':'What would you like to do?';$('composerGroup').textContent='INR · Smart split';
   $('entryGroup').replaceChildren(...state.groups.map(g=>{const o=element('option',g.name);o.value=g.id;return o;}));
   $('entryGroup').value=flow.groupId;$('entryGroup').disabled=Boolean(expense);
-  showWords('');heardHindi=showHindi('transcriptHindi','');$('voiceMemberInput').value='';$('micPrivacy').hidden=true;
+  showWords('');heardHindi=showHindi('transcriptHindi','');$('voiceMemberInput').value='';
   $('manualDetails').open=false;$('commandForm').hidden=false;syncForm(expense);showFlow();
-  $('voiceStatus').textContent=speech.supported?'Tap, wait for “Speak now”, speak, then tap again.':'Browser speech unavailable. Type or use device dictation.';
-  if(showDialog)openDialog($('expenseDialog'),event);
+  $('voiceHint').textContent=dictationHint;
+  $('transcriptDetails').open=true;openDialog($('expenseDialog'),event);
 }
 $('typeCommand').onclick=event=>{if(appMode==='khata'){khata.open(event);$('khataWords').focus();return;}if(startEntry(event)!==false)$('transcript').focus();};
 $('khataType').onclick=event=>{khata.open(event);$('khataWords').focus();};
 function switchMember(){
-  flow.mode='expense';speech.stop();flow.invalidate();
+  flow.mode='expense';flow.invalidate();
   if(flow.dirty || manualDirty || flow.pending){flow.message=prompt('finish',language);showFlow();return;}
   flow.actorId=null;flow.phase='identity';flow.message=prompt('identity',language);showFlow();
 }
 $('entryMember').onchange=()=>{
   if(!flow || saving)return;
-  if(flow.batch){speech.stop();handle(flow.selectIdentity($('entryMember').value,true));return;}
+  if(flow.batch){handle(flow.selectIdentity($('entryMember').value,true));return;}
   if(flow.pending || (flow.phase!=='identity' && (flow.dirty || manualDirty))){showFlow();return;}
-  flow.mode='expense';speech.stop();flow.invalidate();handle(flow.selectIdentity($('entryMember').value,true));
+  flow.mode='expense';flow.invalidate();handle(flow.selectIdentity($('entryMember').value,true));
 };
 $('switchIdentity').onclick=event=>{startEntry(event);switchMember();};
 $('entryGroup').addEventListener('change',()=>{
-  speech.stop();flow.invalidate();
+  flow.invalidate();
   if(flow.dirty || manualDirty || flow.pending){$('entryGroup').value=flow.groupId;flow.message=prompt('finish',language);showFlow();return;}
   flow=new WorkspaceFlow({state,groups:state.groups,contextGroup:true,groupId:$('entryGroup').value,actors,requestId:flow.requestId,language,due:dueOccurrences(state)});syncForm();showFlow();
 });
-const groupVoice=createSharedVoiceDialog({doc:document,openDialog,speech,language:()=>language,
+function recordCommand(text){
+  voiceTrace.begin();
+  voiceTrace.record('transcript_received',{transcript:text});
+}
+const groupVoice=createSharedVoiceDialog({doc:document,openDialog,
   getOwner:()=>account?.signedIn?profile?.id:null,
+  onCommand:recordCommand,
   review:(id,result)=>sharedGroups.reviewRecording(id,result),
   returnToGroup:id=>sharedGroups.openDetail(id)
 });
-function startPersonalCapture(){
-  if(pageCapture.active||saving||aiRunner.busy||voiceState==='processing')return false;
-  const ready=speech.supported;
-  clearLiveWords();
-  if(ready)micConsent=true;
-  if(startEntry(undefined,null,!ready)===false)return false;
-  if(ready)pageCapture.begin();
-  return startMicrophone();
-}
-bindTapToSpeak([$('addExpenseButton'),$('startVoice'),$('khataVoice')],{
+$('addExpenseButton').onclick=event=>{
+  if(saving||aiRunner.busy)return;
+  if(startEntry(event)!==false)$('transcript').focus();
+};
+bindTapToSpeak($('khataVoice'),{
   recording:()=>RECORDING.includes(voiceState),
-  begin(source){
-    if(saving||aiRunner.busy||khata.busy||voiceState==='processing')return false;
-    aiClient.warm();
-    // Business: the page button captures first and opens the Khata dialog after the second tap; the dialog button listens in place.
-    if(source===$('khataVoice')){if(!khata.flow||!speech.supported){khata.status('Browser speech is unavailable here. Type your entry instead.');return false;}micConsent=true;speech.start(language,khata.flow.ticket(),{hold:true});return true;}
-    if(source===$('addExpenseButton')&&appMode==='khata'){
-      if(pageCapture.active)return false;
-      if(!speech.supported){$('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent='Browser speech is unavailable here. Use “type an entry” below.';return false;}
-      micConsent=true;const ticket=khata.prepare().ticket();pageCapture.begin();speech.start(language,ticket,{hold:true});return true;
-    }
-    if(source===$('addExpenseButton'))return startPersonalCapture();
-    return startMicrophone();
+  begin(){
+    if(appMode!=='khata'||!khata.flow||khata.busy||voiceState==='processing')return false;
+    const recorder=businessSpeech();
+    if(!recorder.supported){khata.status('Browser speech is unavailable here. Type your entry instead.');return false;}
+    recorder.start(language,khata.flow.ticket(),{hold:true});return true;
   },
-  finish(){speech.finish();}
+  finish(){speech?.finish();}
 });
 $('editExpense').addEventListener('click',event=>{$('detailDialog').close();startEntry(event,selectedExpense);});
 $('transcriptForm').onsubmit=event=>{
-  event.preventDefault();if(aiRunner.busy)return;speech.stop();flow.invalidate();
+  event.preventDefault();if(aiRunner.busy)return;flow.invalidate();
   if(manualDirty){flow.message=prompt('finish',language);showFlow();return;}
-  const rawWords=transcriptText();
+  const rawWords=transcriptText().trim();
+  if(!rawWords)return;
+  const issue=commandTextIssue(rawWords)||(isWorkspaceConfirmation(rawWords)?'Review the details and select Good to go to save.':'');
+  $('voiceHint').textContent=issue||dictationHint;
+  if(issue){$('transcript').focus();return;}
+  recordCommand(rawWords);
   if(offerWorkspaceVoice(rawWords)){aiRunner.cancel();$('expenseDialog').close();return;}
   const text=prepareTranscript(rawWords);showWords(text);
   if(flow.pending&&text===flow.pending.text){handle(flow.submitTranscript(text));return;}
@@ -508,32 +465,16 @@ $('transcriptForm').onsubmit=event=>{
   flow.wordsChanged=false;const captured=flow,ticket={generation:flow.generation,phase:flow.phase,revision:flow.revision};
   void aiRunner.run(captured,text,ticket,{fallback:()=>handle(captured.submitTranscript(text))});
 };
-$('transcript').oninput=()=>{if(!flow||saving)return;heardHindi=showHindi('transcriptHindi',$('transcript').value);aiRunner.cancel();speech.stop();flow.invalidate();flow.wordsChanged=true;flow.message='Words changed. Continue to update the preview before saving.';showFlow();};
-function startMicrophone(){
-  if(!account?.signedIn){void openAccount();return false;}
-  if(!flow||saving||aiRunner.busy)return false;
-  if(!micConsent){$('micPrivacy').hidden=false;return false;}
-  if(flow.workspaceAction&&$('voiceMemberInput').value.trim()&&!addVoiceMembers())return false;
-  if(manualDirty){flow.message=prompt('finish',language);showFlow();return false;}
-  if(flow.message===prompt('speechError',language)){
-    if(flow.mode==='route')flow.say('welcome');
-    else if(flow.workspaceAction)flow.say(flow.phase==='preview'?'review':flow.actionField==='name'?'groupName':'members');
-    else flow.message=prompt(flow.phase==='clarification'?flow.session?.field:flow.phase,language);
-    showFlow();
-  }
-  speech.start(language,flow.ticket(),{hold:true});return speech.supported;
-}
-$('allowMicrophone').onclick=()=>{micConsent=true;$('micPrivacy').hidden=true;$('startVoice').focus();$('voiceStatus').textContent='Ready. Tap the microphone button, wait for “Speak now”, speak, then tap again.';};
-$('keepTyping').onclick=()=>{$('micPrivacy').hidden=true;$('transcript').focus();};
+$('transcript').oninput=()=>{if(!flow||saving)return;$('voiceHint').textContent=dictationHint;heardHindi=showHindi('transcriptHindi',$('transcript').value);aiRunner.cancel();flow.invalidate();flow.wordsChanged=true;flow.message='Words changed. Continue to update the preview before saving.';showFlow();};
 $('cancelEntry').onclick=()=>{if(!saving)$('expenseDialog').close();};
 $('commandForm').oninput=()=>{
   aiRunner.cancel();
-  speech.dispose();flow.invalidate();manualDirty=true;
+  flow.invalidate();manualDirty=true;
   flow.phase='entry';flow.session=null;flow.pending=null;flow.queued=null;draft=null;$('savePreview').hidden=true;
 };
 $('amount').addEventListener('input',()=>manualEditor?.refresh());
 $('commandForm').addEventListener('submit',event=>{
-  event.preventDefault();speech.dispose();flow.invalidate();
+  event.preventDefault();flow.invalidate();
   try {
     const amount=parseMoney($('amount').value),paidById=$('paidBy').value;
     const value={requestId:flow.requestId,...(flow.expense?{editId:flow.expense.id,baseVersion:flow.expense.version}:{}),groupId:flow.groupId,description:$('description').value,amount,date:$('expenseDate').value,paidById,...manualEditor.read(amount,paidById)};
@@ -543,7 +484,7 @@ $('commandForm').addEventListener('submit',event=>{
 $('backToEntry').onclick=()=>{
   if(flow?.pending?.previewed)flow.acceptTranscript(transcriptText());
   const value=flow?.editPreview();if(!value)return;
-  speech.dispose();syncForm(value);draft=null;manualDirty=true;editingPreview=true;
+  syncForm(value);draft=null;manualDirty=true;editingPreview=true;
   $('manualDetails').open=true;showFlow();$('description').focus();
 };
 // Web Locks coordinate this app's tabs where supported; local storage alone is not transactional.
@@ -557,7 +498,7 @@ async function sealed(before,next,kind){
 async function saveExpense(value,batch=null){
   if(saving || (!value&&!batch) || flow.phase!=='saving')return;
   const batchValue=batch?structuredClone(batch):null,submitted=structuredClone(batch?batch.drafts[0]:value),operation=flow.workspaceAction?structuredClone(flow.workspaceAction):null,expected=entryRaw,submittedFlow=flow;
-  saving=true;speech.dispose();submittedFlow.invalidate();submittedFlow.message=prompt('saving',language);showFlow();
+  saving=true;submittedFlow.invalidate();submittedFlow.message=prompt('saving',language);showFlow();
   for(const control of $('expenseDialog').querySelectorAll('button,input,select,textarea'))control.disabled=true;
   try {
     await locked(async()=>{
@@ -580,7 +521,7 @@ async function saveExpense(value,batch=null){
   }
 }
 $('confirmExpense').onclick=()=>{if(!saving&&flow)handle(flow.confirmPreview(transcriptText()));};
-$('expenseDialog').addEventListener('close',()=>{aiRunner.cancel();speech.dispose();flow?.close();flow=null;draft=null;});
+$('expenseDialog').addEventListener('close',()=>{aiRunner.cancel();flow?.close();flow=null;draft=null;});
 $('reloadLedger').addEventListener('click',()=>{snapshot=load(storage);refresh();});
 window.addEventListener('storage',event=>{
   if(event.key===STORAGE_KEY || event.key===null){ledgerChanged=true;$('simplifyDetails').open=false;$('simplifyDetails').hidden=true;$('ledgerStatus').textContent='Saved data changed in another tab. Load the latest data. Any open draft is kept; reopen it after loading to use the latest ledger.';$('reloadLedger').hidden=false;}
@@ -746,7 +687,7 @@ $('teamLeave').onclick=async()=>{
   try{await shop.client.leave();leaveShop();shop.notice='You left the shop. Its copy was removed from this device.';syncShop();}
   catch(error){$('teamError').textContent=error.message;}
 };
-const khata=createKhataScreen({doc:document,getStore:khataStoreFor,client:aiClient,openDialog,today,onMode:mode=>setMode(mode),stopSpeech:()=>speech.stop()});
+const khata=createKhataScreen({doc:document,getStore:khataStoreFor,client:aiClient,openDialog,today,onMode:mode=>setMode(mode),stopSpeech:()=>speech?.stop()});
 // A payment in another tab (the simulated pay page) updates this one: balances, ledger and collect screen.
 window.addEventListener('storage',event=>{const current=shop.store??khataStore;if(!current||event.key!==current.key)return;current.load();if(appMode==='khata')khata.refresh();});
 function showKhata(){
@@ -764,7 +705,7 @@ function setMode(mode){
   if(mode!=='personal'){
     $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent='Personal expense splitting is available. Continue with a group or expense.';return false;
   }
-  if(saving||pageCapture.active)return false;
+  if(saving)return false;
   const changed=mode!==appMode;appMode=mode;applyMode();
   $('pageVoiceStatus').hidden=false;$('pageVoiceStatus').textContent=changed?`Switched to ${MODES[mode].label}.`:`Already in ${MODES[mode].label}.`;
   if(changed)window.scrollTo(0,0);
@@ -911,36 +852,16 @@ function openSharedInvoice(group,initial=null){
   const view={...group,members:group.members.map(p=>({id:p.id,name:(p.displayName||'@'+p.handle)+(p.pending?' (provisional)':''),aliases:[p.displayName,p.handle,'@'+p.handle].filter(Boolean)}))};
   voiceTrace.record('invoice_opened',{groupId:group.id});receiptReview.open(view,undefined,openDialog,{initial,strictParticipants:true});
 }
-const receiptReview=createReceiptReview({money,today,memberName,storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},getOwner:()=>profile?.id,scanner:receiptScanner,shrinkImage,readPdf:pdfPageImage,saved:group=>preferencesFor(state,group),actorFor:group=>sharedInvoiceContext?.group.id===group.id?sharedInvoiceContext.group.members.find(p=>p.profileId===profile?.id)?.id||null:actors.get(group.id)||null,prepare:text=>prepareWords(text,{spoken:true,fallback:'en'}).text,onReview(value,event){
+const receiptReview=createReceiptReview({money,today,memberName,storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)},getOwner:()=>profile?.id,scanner:receiptScanner,shrinkImage,readPdf:pdfPageImage,saved:group=>preferencesFor(state,group),actorFor:group=>sharedInvoiceContext?.group.id===group.id?sharedInvoiceContext.group.members.find(p=>p.profileId===profile?.id)?.id||null:actors.get(group.id)||null,onCommand(text,changed,lines){
+  recordCommand(text);
+  voiceTrace.record(changed?'invoice_updated':'invoice_clarification',{rows:lines});
+},onReview(value,event){
   if(sharedInvoiceContext){const context=sharedInvoiceContext;sharedInvoiceContext=null;if(!account?.signedIn||profile?.id!==context.owner)return;voiceTrace.record('invoice_review',{groupId:context.group.id,rows:value.receipt});sharedGroups.reviewInvoice(context.group,value);return;}
   startEntry(event);flow.mode='expense';
   try{handle(flow.manual({...value,requestId:flow.requestId}));}catch(error){flow.message=error.message;showFlow();}
 }});
 $('splitBill').onclick=event=>{if(!saving){sharedInvoiceContext=null;receiptReview.open(activeGroup,event,openDialog);}};
 $('scanBill').onclick=event=>{if(!saving){sharedInvoiceContext=null;receiptReview.open(activeGroup,event,openDialog,{scan:true});}};
-// 🎤 in the bill review: its own recognizer, tap to start and tap to stop like every other mic; the words only change the
-// open review (receipt-words.js), never save anything, and are never read aloud.
-let receiptVoiceState='idle';
-const receiptSpeech=createVoiceSpeech(window,{
-  choose:candidates=>bestHearing(candidates,hearingNames()),
-  onRetryAvailable:available=>{$('retryReceiptRecording').hidden=!available;},
-  onText(text){voiceTrace.record('transcript_received',{transcript:text});const changed=receiptReview.hear(text);voiceTrace.record(changed?'invoice_updated':'invoice_clarification',{rows:receiptReview.model?.lines||[]});},
-  onState(status){
-    voiceTrace.state(status);receiptVoiceState=status;const on=RECORDING.includes(status);
-    $('receiptVoice').setAttribute('aria-pressed',String(on));$('receiptVoice').textContent=on?'■':'🎤';$('receiptVoice').setAttribute('aria-label',on?'Stop and use these words':'Speak who had what');
-    if(on)receiptReview.say(['listening','speech'].includes(status)?'Speak now. Tap ■ when finished.':'Starting… Allow access if asked.');
-    else if(status==='processing')receiptReview.say('Reading your words…');
-  },
-  onError(message){voiceTrace.record('capture_error',{message});receiptReview.say(message);},
-}, {getVocabulary:()=>[...(receiptReview.model?.group.members.flatMap(m=>[m.name,...(m.aliases||[])])||[]),...(receiptReview.model?.lines.map(l=>l.name)||[])],traceHeaders:()=>voiceTrace.headers(),onDiagnostic:(stage,data)=>voiceTrace.record(stage,data),getToken:async()=>{if(cloudReady)await cloudReady;return cloud?.getAccessToken?.()||null;}});
-bindTapToSpeak($('receiptVoice'),{
-  recording:()=>RECORDING.includes(receiptVoiceState),
-  begin(){if(!receiptSpeech.supported){receiptReview.say('Browser speech is unavailable here. Type who had what instead.');return false;}receiptSpeech.start(language,null,{hold:true});return true;},
-  finish(){receiptSpeech.finish();},
-});
-$('receiptDialog').addEventListener('close',()=>receiptSpeech.stop());
-$('receiptWords').oninput=()=>receiptSpeech.stop();
-$('retryRecording').onclick=()=>speech.retry();$('retryReceiptRecording').onclick=()=>receiptSpeech.retry();
 function startRecurringEntry(item,event){
   if(saving)return;
   startEntry(event);handle(flow.prefillRecurring(item));$('transcript').focus();
@@ -1019,7 +940,7 @@ $('recurringForm').onsubmit=async event=>{
 
 function markBatchInput(){
   if(!flow?.batch||saving)return;
-  speech.stop();flow.markBatchEdited();$('confirmBatch').disabled=true;$('updateBatch').hidden=false;
+  flow.markBatchEdited();$('confirmBatch').disabled=true;$('updateBatch').hidden=false;
   for(const shares of $('batchExpenses').querySelectorAll('.batch-shares'))shares.hidden=true;
 }
 function renderBatchReview(){
@@ -1048,7 +969,7 @@ function renderBatchReview(){
 }
 $('batchForm').oninput=markBatchInput;
 $('batchForm').onsubmit=event=>{
-  event.preventDefault();if(!flow?.batch||saving)return;speech.stop();
+  event.preventDefault();if(!flow?.batch||saving)return;
   const inputs=[...$('batchExpenses').children].map((card,index)=>({description:card.querySelector('[name=description]').value,amount:card.querySelector('[name=amount]').value,date:card.querySelector('[name=date]').value,paidById:card.querySelector('[name=paidById]').value,editor:batchEditors[index].get()}));
   const splitErrors=[];
   const drafts=inputs.map((value,index)=>{
@@ -1075,7 +996,7 @@ function renderWorkspacePreview(){
   $('workspaceMemberContext').textContent=adding?`${group.name} · ${group.members.length} existing members. Existing splits stay unchanged.`:'Members · Full names help distinguish people.';
   $('voiceMemberChips').replaceChildren(...op.memberNames.map((name,index)=>{
     const chip=element('li','','member-chip'),remove=element('button','×');remove.type='button';remove.disabled=busy;remove.setAttribute('aria-label',`Remove ${name}`);
-    remove.onclick=()=>{if(flow.batch?.dirty){$('batchError').textContent='Update review before changing members.';return;}speech.stop();const names=[...op.memberNames];names.splice(index,1);handle(flow.updateAction(op.name||'',names));};
+    remove.onclick=()=>{if(flow.batch?.dirty){$('batchError').textContent='Update review before changing members.';return;}const names=[...op.memberNames];names.splice(index,1);handle(flow.updateAction(op.name||'',names));};
     chip.append(element('span',name),remove);return chip;
   }));
   $('workspacePreviewHint').textContent=combined?flow.batch?'The group and all expenses below will be saved together.':'New group and expense will be saved together after you check the split below.':flow.phase==='preview'?`${op.memberNames.length} ${adding?'new ':''}member${op.memberNames.length===1?'':'s'} · Check the names before saving.`:adding?'Add at least one new member to review.':'Add a group name and at least 2 members to review.';
@@ -1086,18 +1007,18 @@ function addVoiceMembers(){
   if(!flow?.workspaceAction||saving||(flow.pending&&!flow.batch))return false;
   if(flow.batch){$('batchForm').requestSubmit();return true;}
   try{
-    const op=flow.workspaceAction,names=addMemberNames(op.memberNames,$('voiceMemberInput').value);speech.stop();
+    const op=flow.workspaceAction,names=addMemberNames(op.memberNames,$('voiceMemberInput').value);
     $('voiceMemberInput').value='';handle(flow.updateAction(op.name||'',names));return true;
   }catch(error){flow.detail=error.message;showFlow();return false;}
 }
 $('voiceAddMember').onclick=addVoiceMembers;
-$('voiceMemberInput').oninput=()=>{speech.stop();if(flow?.batch)markBatchInput();else flow?.invalidate();};
+$('voiceMemberInput').oninput=()=>{if(flow?.batch)markBatchInput();else flow?.invalidate();};
 $('voiceMemberInput').onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addVoiceMembers();}};
 $('voiceMemberInput').onpaste=event=>{
   const text=event.clipboardData.getData('text');if(!/[\r\n]/u.test(text))return;
   event.preventDefault();const input=$('voiceMemberInput');input.setRangeText(text.replace(/[\r\n]+/gu,','),input.selectionStart,input.selectionEnd,'end');addVoiceMembers();
 };
-$('voiceGroupName').oninput=()=>{if(!flow?.workspaceAction||saving||(flow.pending&&!flow.batch))return;speech.stop();if(flow.batch){flow.batch.groupNameInput=$('voiceGroupName').value;markBatchInput();return;}handle(flow.updateAction($('voiceGroupName').value,flow.workspaceAction.memberNames));};
+$('voiceGroupName').oninput=()=>{if(!flow?.workspaceAction||saving||(flow.pending&&!flow.batch))return;if(flow.batch){flow.batch.groupNameInput=$('voiceGroupName').value;markBatchInput();return;}handle(flow.updateAction($('voiceGroupName').value,flow.workspaceAction.memberNames));};
 $('confirmWorkspace').onclick=()=>{
   if(!flow||saving||(flow.pending&&!flow.pending.previewed))return;
   if($('voiceMemberInput').value.trim()){addVoiceMembers();return;}
@@ -1105,7 +1026,7 @@ $('confirmWorkspace').onclick=()=>{
 };
 async function saveWorkspace(operation){
   if(saving||flow?.phase!=='saving')return;
-  const submittedFlow=flow,submitted=structuredClone(operation),expected=entryRaw;saving=true;speech.dispose();submittedFlow.invalidate();showFlow();
+  const submittedFlow=flow,submitted=structuredClone(operation),expected=entryRaw;saving=true;submittedFlow.invalidate();showFlow();
   try{
     await locked(async()=>{
       const current=load(storage);if(current.error)throw Error(current.error);
@@ -1118,10 +1039,9 @@ async function saveWorkspace(operation){
   }catch(error){submittedFlow.failed(error.message);}
   finally{saving=false;if(flow)showFlow();}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){sharedGroups.cancelVoice();groupVoice.close();aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.invalidate();khata.invalidate();}});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&pageCapture.active){event.preventDefault();pageCapture.cancel();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){sharedGroups.cancelVoice();aiRunner.cancel();speech?.dispose();flow?.invalidate();khata.invalidate();}});
 
-$('manualExpense').onclick=()=>{if(!flow||saving||flow.dirty||flow.pending)return;speech.stop();flow.invalidate();flow.mode='expense';flow.phase='entry';manualDirty=true;flow.message=prompt('entry',language);showFlow();$('manualDetails').open=true;$('description').focus();};
+$('manualExpense').onclick=()=>{if(!flow||saving||flow.dirty||flow.pending)return;flow.invalidate();flow.mode='expense';flow.phase='entry';manualDirty=true;flow.message=prompt('entry',language);showFlow();$('manualDetails').open=true;$('description').focus();};
 
 // Optional sign-in (account.js, owner request 9 December 2026). Clerk keeps the session; /api/profile keeps the Voice
 // Split profile. Signing in or out never changes what is saved on this device. Your @username shows beside the
@@ -1362,7 +1282,7 @@ const sharedGroups=createSharedGroups({doc:document,getAccount:()=>account,getPr
 $('createGroupButton').onclick=event=>{if(!profile?.handle){void openAccount(event);return;}sharedGroups.openCreate(event);};
 function closeAccountWorkspace(){
   voiceTrace.reset();sharedInvoiceContext=null;receiptReview.clear();
-  groupVoice.close();aiRunner.cancel();pageCapture.cancel();speech.dispose();receiptSpeech.stop();flow?.close();flow=null;khata.invalidate();paymentQr.close();
+  groupVoice.close();aiRunner.cancel();speech?.dispose();flow?.close();flow=null;khata.invalidate();paymentQr.close();
   for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='signInDialog')dialog.close();
 }
 const accessGate=createAccessGate({doc:document,sessionState,requestSignIn:event=>void openAccount(event),onLock:closeAccountWorkspace});
