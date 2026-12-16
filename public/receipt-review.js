@@ -1,3 +1,4 @@
+import {commandTextIssue} from './command-text.js';
 // The itemized bill review (receipt-split.js does the maths). People pick who was at the meal, who drinks and who is
 // veg, add or correct lines, and see each person's total and whether it matches the printed bill. Nothing is saved
 // here: "Check the split" hands an ordinary exact-split draft, with its item summary, to the usual preview, where
@@ -10,7 +11,7 @@ import { isPdf } from './receipt-pdf.js';
 const TAG_LABELS = { ALCOHOL: '🍷 Drink (alcohol)', NON_VEG: '🍗 Non-veg', VEG: '🥗 Veg or shared', [CHARGE_TAG]: '🧾 Tax or charge' };
 const SCOPE_LABELS = { ALCOHOL: 'On drinks', FOOD: 'On food', ALL: 'On everything' };
 
-export function createReceiptReview({ doc = document, money, today, memberName = member => member.name, onReview, scanner = null, shrinkImage = null, readPdf = null, saved = () => ({}), actorFor = () => null, prepare = text => text,storage=null,getOwner=()=>null }) {
+export function createReceiptReview({ doc = document, money, today, memberName = member => member.name, onReview, scanner = null, shrinkImage = null, readPdf = null, saved = () => ({}), actorFor = () => null, onCommand,storage=null,getOwner=()=>null }) {
   const $ = id => doc.getElementById(id);
   const node = (tag, text = '', className = '') => { const el = doc.createElement(tag); if (text) el.textContent = text; if (className) el.className = className; return el; };
   let model = null, lineCount = 0;
@@ -192,7 +193,7 @@ export function createReceiptReview({ doc = document, money, today, memberName =
   };
   $('closeReceipt').onclick = () => $('receiptDialog').close();
 
-  // Words (typed, dictated or from 🎤) change only this review. A question changes nothing.
+  // Typed or dictated words change only this review. A question changes nothing.
   function useWords(text) {
     if(model.recoveryOwner&&model.recoveryOwner!==getOwner())return false;
     if(model.pendingLine){$('receiptWordsStatus').textContent='Finish or cancel the line edit before applying a voice correction.';return false;}
@@ -203,7 +204,14 @@ export function createReceiptReview({ doc = document, money, today, memberName =
     model=read.model;$('receiptTotal').value=model.printedTotal==null?'':(model.printedTotal/100).toFixed(2);$('receiptPayer').value=model.payerId||'';
     $('receiptWordsStatus').textContent=read.message;update();return true;
   }
-  $('receiptWordsForm').onsubmit = event => { event.preventDefault(); if (model && $('receiptWords').value.trim() && useWords($('receiptWords').value)) $('receiptWords').value = ''; };
+  $('receiptWordsForm').onsubmit = event => { event.preventDefault(); const text=$('receiptWords').value.trim();
+    if (!model || !text || (model.recoveryOwner && model.recoveryOwner!==getOwner())) return;
+    const issue=commandTextIssue(text);
+    if(issue){$('receiptWordsStatus').textContent=issue;$('receiptWords').focus();return;}
+    const changed=useWords(text);
+    onCommand?.(text,changed,model.lines);
+    if(changed)$('receiptWords').value='';
+   };
 
   // A photo replaces the lines with what the reader copied; the person still checks every line, the people and the
   // total. A printed round-off that explains the whole gap is pre-accepted, visibly, and can be unticked.

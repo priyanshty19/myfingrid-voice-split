@@ -53,26 +53,26 @@ The owner subsequently authorized deployment and GitHub synchronization in Phase
 
 Groups, Activity and About are reachable on phone and desktop. The desktop workspace keeps its group sidebar and a two-column ledger at wide widths. Phones use the group list, one floating Add expense action and frosted bottom navigation. The myFinGrid mark/favicon keep their original asset proportions; glass surfaces have readable, opaque fallbacks.
 
-The expense preview puts identities, shares and **Confirm and save** before voice tools. **Edit details** opens the populated description, amount, date, payer and participant fields and invalidates the old preview. Choose **Update preview** to review the recalculated shares, then **Confirm and save**. Invalid edits cannot save. **Edit words or type a command** reveals the transcript at preview; low/unknown confidence opens it automatically. The rounded page **Hold to speak** button captures on the current screen; after release and transcription, it opens the shared composer with the words. Hold through “Keep holding”, speak after “Speak now”, and release to stop. The page control stays in place during capture. The follow-up control stays in the lower-right popup footer while the form scrolls. Language and dictation-help dropdowns are removed. Read-aloud is disabled completely. No extra selection screens or financial features were added.
+The expense preview shows the payer, participants and exact shares. Select **Edit details** to update the expense, then review the recalculated shares before selecting **Good to go**.
 
 ## Voice entry and identities
 
-Tap **Tap to speak**, say the command, then tap again to create groups, add members, enter expenses, navigate or check balances. Expenses with a named payer and explicit participants do not require an entry identity. Commands using “I/me”, implied speaker shares (“split with”), and personal balance questions ask **Who’s adding this expense?** Select a name or say it. The selection lasts for the current page session and stays separate from the payer. “I”, “me”, “maine” and “मैंने” refer to this selected member. The historical `you` identifier is displayed as **Guest member**. Before selection, balances remain neutral. The dropdown stays available before entering an expense and locks during an active draft. Switching the person or group requires finishing or explicitly cancelling that draft.
+Select **Dictate or type** to open the command field. Use the installed Wispr Flow desktop shortcut, iPhone keyboard or Android bubble, or type your command. Check the words and continue to review. Expenses with a named payer and explicit participants can proceed without a speaker identity. The speaker and payer are separate roles.
 
-Language follows the words automatically, without a selector. English commands use English prompts, Devanagari text uses Hindi, and Romanized Hindi uses Hinglish. Short names/numeric answers retain the current language. Hindi is written in Devanagari everywhere (owner request, 9 December 2026): spoken or typed Hindi/Hinglish appears in Devanagari with numeric amounts (for example `मैंने 150 रुपये चाय के लिए दिए`), and Hindi and Hinglish sessions get the same Devanagari questions and labels. The parser still reads the Latin form, so names keep their spelling. Conversion is editable, not a translation/spelling model. The app infers transcript presentation language with explicit script/word rules. Groq Whisper, when configured, separately detects the audio language. Browser recognition uses the current transcript language as a hint: initially `en-IN`, and `hi-IN` for Hindi/Hinglish; English and mixed-language recognition depend on the browser and may need typed correction. The rule-based parser also accepts spending on an item, covered bills, cost/bill-first sentences and common Hindi/Hinglish phrasing. “Split equally with Rahul Sharma” includes the selected speaker plus Rahul Sharma; “between”/“among” uses exactly the listed people. Without a configured Groq key, this is a bounded command parser. Optional Groq interpretation accepts freer wording; missing/ambiguous details still clarify and every save needs an editable preview and confirmation.
-
-Browser-recognition fallback troubleshooting (without Groq configured): **Starting microphone** means capture is not yet confirmed; **Microphone connected** appears only after the browser reports audio capture. **Speech detected** and **Waiting for your words** distinguish audio from transcription. Startup without a capture event stops after 12 seconds; held recording is limited to 90 seconds (30 seconds for legacy non-held turns), and release allows at most 5 seconds for final words. If no words return, check this site’s microphone access and Siri availability, then retry or use keyboard dictation in **Your words**. Safari’s Siri dependency is documented by [WebKit](https://webkit.org/blog/11648/new-webkit-features-in-safari-14-1/). These recovery controls do not guarantee successful recognition on every iPhone.
+The app recognizes English, Hindi written in Devanagari and Roman Hinglish. The existing text interpreter and exact-paise split logic use the submitted words to prepare a review. A complete review requires a payer and the applicable participants or shares.
 
 
-### One Voice button
+
+
+### Try a command
 
 Try “Create a group called Goa trip with Priya and Rahul Sharma”, “Add Asha Rao to Goa trip”, “Open Goa trip”, or “Flatmates balances simplify karo”. Hindi and Hinglish equivalents are listed in [commands](docs/COMMANDS.md). The app asks one missing detail at a time. Group/member previews have editable names and removable chips; you can also say “rename group to Picnic”, “add Rahul Singh” or “remove Rahul Singh” before saving.
 
-Confirm reviewed changes with **Good to go**, or the corresponding exact phrase from a fresh listening turn. Generic yes/haan never saves. Low/unknown speech confidence requires explicit transcript acceptance. A complete tentative preview combines word acceptance and saving in **Good to go**; incomplete commands use **Good to go**. Group creation plus its first expense can share one combined preview and confirmation. New members never change old expense shares. Speaker identity is needed to resolve personal pronouns or personal balance answers. Named-role expenses can save without creator attribution; payer identity never supplies it.
+Select **Good to go** after reviewing the details. Group creation and its first expense can share one combined review. New members never change old expense shares.
 
 Membership additions upgrade the saved ledger to schema 2 on confirmation. Existing records/IDs/shares stay intact, and schema 1 remains readable. The Mumbai guest backup accepts both formats. After using schema 2, rollback requires this release or a newer reader; an older reader preserves unsupported data for recovery. Membership removal/renaming of saved people, invitations, payments and destructive voice actions are outside this release.
 
-Browser speech still depends on the device/service. First-use permission can require an extra tap, each follow-up turn uses the same tap-to-start, tap-to-stop button, and actual iPhone Safari accuracy remains unverified. **Enter expense manually** and the editable command box remain available. Read-aloud stays disabled. Optional Groq transcript interpretation is now available; browser speech is unchanged and no paid transcription service was added.
+**Enter expense manually** remains available alongside dictation and typing.
 
 For Priya in Flatmates, try:
 
@@ -80,9 +80,9 @@ For Priya in Flatmates, try:
 
 Preview: Added by Priya; Paid by Rahul Sharma; Rahul Sharma, Rahul Singh and Priya each share ₹300. See [command examples and limitations](docs/COMMANDS.md) for Hindi, Hinglish, numbers, corrections and balances.
 
-The page explains external speech processing beside the main **Tap to speak** control, under **Read more** and **Voice & privacy**. First-time visitors get a five-step tour of these controls (Skip, Back, Next; Escape ends it). **About & privacy → Show the quick tour again** replays it. A tap starts capture in place; a second tap stops it, then the popup shows the captured words and preview. A recording that ends by itself (the 90-second limit, an error) opens the popup at once, with no extra tap. A quick double-click does not stop a recording as it starts. The popup microphone works the same way for follow-up turns. A first-use permission prompt may need one more tap. Each turn requests final words when stopped, with a 90-second limit and a 5-second final-result deadline. Partial words are displayed while recording and are interpreted only after it stops or a bounded interruption; uncertain or interim-only words require acceptance. **Cancel entry** discards the draft. Keyboard Space/Enter and screen readers activate the same toggle. Low or unavailable confidence requires checking the editable transcript and choosing **Good to go**, or its distinct spoken equivalent in a new turn. **Enter details manually** uses the same validation, preview and save path.
+Use **About** to replay the workspace tour. **Cancel entry** discards the open draft. **Enter details manually** uses the same validation, preview and save path.
 
-Save only from a complete preview, using **Confirm and save** or a fresh turn saying exactly `confirm expense`, `खर्च सेव करो` or `kharcha save karo`. Generic yes/haan never saves. A microphone result containing an expense cannot save it. Select an expense to correct it through a new preview. New entries record the selected member as creator; corrections preserve that creator and record the correcting member. Historical entries without attribution show **Added by not recorded**.
+Save only from a complete review using **Good to go**. New entries record the selected member as creator when available. Corrections preserve that creator and record the correcting member.
 
 Balance questions use validated saved entries only, excluding drafts. Participants and equal-split intent are required; omitted participants never mean everyone. Dates default to today in IST; other/ambiguous dates require an explicit YYYY-MM-DD or the manual date field.
 
@@ -110,9 +110,9 @@ You can also add an optional **UPI ID** (like `username@okaxis`) so people can p
 
 ## Speech privacy and device limitations
 
-Browser recognition may send audio to an external service and may need internet access. The app does not record or store audio. Typed transcripts and unsaved drafts stay in page memory; confirmed descriptions and identities stay in this browser’s local storage. Microphone permission normally requires HTTPS or localhost. Unsupported browsers and denied permissions retain typing/manual entry.
+Wispr Flow processes Personal dictation and inserts editable text. Voice Split receives the text. Personal command words and review actions may be kept in private diagnostics for up to seven days.
 
-Wispr Flow is optional external dictation into the same text box. Select Hinglish explicitly in Wispr for Romanized Hindi. This app does not call a Wispr API or supply an API key. The app does not synthesize or read responses aloud; prompts and previews remain on screen.
+Use the Wispr Flow team dashboard to manage team access and vocabulary according to your plan. Protect sensitive dictation using your Wispr organization settings.
 
 Automated speech doubles verify lifecycle/error handling, not recognition accuracy. Desktop in-app Chromium browser flows and narrow viewport checks passed using typed transcripts. Phase 6 also attempted real desktop Chrome speech with the owner. English was partially misrecognized and correctly gated for review; Hindi-mode entry was completed with user interactions; a real Hinglish result displayed Latin text. Full hands-free recognition accuracy across all modes and actual iPhone Safari/Android Chrome remain unverified. Read-aloud is completely disabled. See the detailed evidence and failures in [Phase 6 verification](docs/PHASE_6_VERIFICATION.md); the [Phase 4 notes](docs/PHASE_4_VERIFICATION.md) remain historical.
 
@@ -124,7 +124,7 @@ The deterministic algorithm produces at most one fewer payment than the number o
 
 ## Private guest cloud backup (optional)
 
-The live configured build uses a dedicated Supabase project in **Mumbai (`ap-south-1`)**. Vercel’s function region is **Mumbai (`bom1`)**; static assets still use Vercel’s global CDN, and browser speech services do not offer an app-controlled India-only processing guarantee.
+The live configured build uses a dedicated Supabase project in **Mumbai (`ap-south-1`)**. Vercel’s function region is **Mumbai (`bom1`)**; static assets still use Vercel’s global CDN, and Wispr dictation and Groq interpretation have separate processing policies.
 
 Clerk sign-in opens the workspace. A separate persisted anonymous Supabase Auth session owns one private Personal ledger snapshot, protected by `auth.uid()` row-level policies. Another guest cannot read/change it. Choosing Priya/Rahul affects attribution only and does not grant cloud access. Groups under **On this device** stay with the original browser. Account-owned shared Personal groups synchronize accepted members and confirmed entries across devices. Account-owned Business shops use the signed-in account instead.
 
@@ -154,7 +154,7 @@ Tap **Business** at the top (or say "business mode"). The fictional Demo Kirana 
 
 ## Project map
 
-- `public/`: interface, exact money/ledger logic, multilingual parser, voice state machine, storage and browser speech adapter.
+- `public/`: interface, exact money/ledger logic, multilingual parser, command review, storage and legacy Business speech code.
 - `public/khata/`: the Business khata: ledger rules, voice flow, mock payment rail, reconciliation, payouts, GST and AutoPay.
 - `supabase/`: database migrations (applied only with the owner's go-ahead) and admin SQL checks in `supabase/tests/`.
 - `server.mjs`, `api/`, `lib/`, `scripts/`: local/static server, optional authenticated Groq endpoint, and check/build tooling.
@@ -188,7 +188,7 @@ Groq proposes group/member/expense fields for English, Hindi and Hinglish. The a
 
 With Groq configured, one command can include **2–5 expenses in the same group**, including a new group: “Create a group called Tennis with Priyansh, Piyush and Shivam. Add two expenses: Priyansh paid 900 rupees for tennis, split equally among everyone. Piyush paid 500 rupees for dinner, split equally between Piyush and Shivam.” Review every payer and participant list, edit any fields, choose **Update review**, then **Good to go**. One snapshot saves the group and all expenses together; nothing is saved if any item is invalid. Without AI, enter separate expenses manually rather than silently saving part of a multi-expense command.
 
-While the voice button remains held, a normal browser speech-session ending can resume within the same gesture, retaining cumulative words. This is bounded to five resumptions and the original 90-second deadline; release, cancellation, blur and hiding stop it. Permission/network errors are not automatically retried. A cutoff or 800-character limit retains partial words and shows a review warning. Complete expenses stay alongside unfinished ones; a known payer remains selected even if the amount is missing. Unknown amount/participants/method stay blank rather than inheriting another expense, and Good to go stays disabled until all rows are completed. Browser/Safari recognition can still interrupt or fail.
+The command composer accepts up to 800 characters per submission. Longer text stays editable so you can shorten it or split it into separate commands.
 
 
-Voice transcription uses Groq **Whisper Large V3** when `GROQ_API_KEY` is configured on the server. Tap to start, tap to stop, then edit the proposed details and choose **Good to go** before anything is saved. English, Hindi and Hinglish use automatic language detection. Microphone audio is sent to Groq after consent and kept only in transient app memory; external processing may occur outside India. Without the key, browser dictation and typing remain available. See [setup, limits and privacy](docs/GROQ_SETUP.md#voice-transcription-11-december-2026).
+Personal uses Wispr Flow for transcription. Groq remains available for text interpretation and receipt scanning. The legacy transcription route remains available for frozen Business code.

@@ -497,8 +497,6 @@ body[data-view=activity] #createGroupButton { display: none; }
 .receipt-words { display: flex; gap: 8px; align-items: stretch; }
 .receipt-words input { flex: 1; min-width: 0; }
 .receipt-words .button { flex: none; }
-#receiptVoice { background: var(--yellow); border-color: var(--yellow); }
-#receiptVoice[aria-pressed="true"] { background: var(--rec); color: #fff; border-color: var(--rec); }
 .receipt-remember { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; font-size: 16px; font-weight: 500; }
 
 /* Business khata: the same page, with the double red margin of a bahi-khata. */

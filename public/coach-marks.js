@@ -4,7 +4,7 @@
 export const COACH_KEY='myfingrid-voice-split:coach';
 export const COACH_STEPS=[
   {target:'#sharedGroupsPanel',title:'Your groups',text:'Create a shared group and invite friends by username. They join after accepting. Open a group to add expenses and see balances.'},
-  {target:'#addExpenseButton',title:'Tap to speak',text:'Tap once and say it, like “Maine 150 rupaye chai ke liye diye, Rahul Sharma aur me ke beech barabar”. Tap again when you’re done.'},
+  {target:'#addExpenseButton',title:'Dictate or type',text:'Open the command field and use Wispr Flow to dictate, or type your command. Check the words before continuing.'},
   {target:'#typeCommand',title:'Or type it',text:'Prefer typing? The same sentence works here, in English, Hindi or Hinglish.'},
   {target:null,title:'Nothing saves on its own',text:'Every entry opens a review first. Only Good to go saves the reviewed change.'}
 ];

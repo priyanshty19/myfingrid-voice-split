@@ -200,32 +200,31 @@ test('a spoken receipt checks the current recipient, exact payer and pending amo
   assert.ok(elements().some(e=>e.textContent.includes('No payments are awaiting')));
 });
 
-test('group detail, microphone, typing, expense review and invitations retain the originating group',async()=>{
-  let voice,ticket;
+test('group detail commands, expense review and invitations retain the originating group',async()=>{
+  let voice;
   const f=await fixture((id,name)=>voice.open(id,name));
   const group={id:G,name:'Practice',version:1,members:[{id:A,profileId:A,handle:'asha'}],invites:[]};
   const other={...group,id:I,name:'Tennis'};
   f.setRead({groups:[other,group],invitations:[]});await f.screen.refresh();
   const speak=()=>f.$('speakSharedDetail').onclick();
   const type=text=>{f.$('groupVoiceCommand').value=text;f.$('groupVoiceForm').onsubmit(event);};
-  voice=createSharedVoiceDialog({doc:{getElementById:f.$},openDialog:d=>{d.open=true;},language:()=>'en',getOwner:()=>A,
-    speech:{supported:true,start(lang,t){ticket=t;},finish(){voice.receive(ticket,'I paid 100 rupees for Tennis',null);},stop(){}},
+  voice=createSharedVoiceDialog({doc:{getElementById:f.$},openDialog:d=>{d.open=true;},getOwner:()=>A,
     review:f.screen.reviewRecording,returnToGroup:f.screen.openDetail});
   f.screen.openDetail(G);speak();
   assert.equal(f.$('groupVoiceTitle').textContent,'Practice');
   assert.equal(f.$('sharedDetailDialog').open,true);
-  voice.state('listening','Speak now');f.$('stopGroupVoice').onclick();
+  type('I paid 100 rupees for Tennis');
   assert.equal(f.$('sharedLedgerTitle').textContent,'Review expenses · Practice');
   assert.equal(f.$('sharedVoiceDialog').open,false);
   f.$('closeSharedLedger').onclick();
   f.$('openSharedLedger').onclick();await tick();
   const balanceMic=descendants(f.$('sharedLedgerBody')).find(el=>el.textContent==='Speak an expense or payment');
   balanceMic.onclick();assert.equal(f.$('groupVoiceTitle').textContent,'Practice');
-  voice.error('Microphone permission denied');type('Show balances');await tick();
+  type('Show balances');await tick();
   assert.equal(f.$('sharedLedgerTitle').textContent,'Practice');
   assert.equal(f.calls.filter(c=>c.action==='ledger').at(-1).groupId,G);
   f.$('closeSharedLedger').onclick();speak();
-  f.$('typeGroupVoice').onclick();type('Invite @kabir');await tick();
+  type('Invite @kabir');await tick();
   assert.equal(f.$('sharedGroupTitle').textContent,'Invite people · Practice');
   assert.equal(f.$('sharedTargetRow').hidden,true);
   assert.equal(f.$('sharedTarget').value,G);
@@ -233,12 +232,12 @@ test('group detail, microphone, typing, expense review and invitations retain th
   assert.equal(f.$('sharedTarget').value,G);
   assert.equal(f.$('sharedTargetRow').hidden,true);
   f.$('closeSharedGroup').onclick();
-  speak();const stale=ticket;f.$('closeGroupVoice').onclick();
+  speak();f.$('groupVoiceCommand').value='I paid 100';f.$('closeGroupVoice').onclick();
   f.$('closeSharedDetail').onclick();f.screen.openDetail(I);speak();
-  assert.equal(voice.receive(stale,'I paid 100',null),true);
+  assert.equal(f.$('groupVoiceCommand').value,'');
   assert.equal(f.$('groupVoiceTitle').textContent,'Tennis');
   assert.equal(f.$('sharedVoiceDialog').open,true);
-  voice.receive(ticket,'Asha gave me 1000 rupees.',null);await tick();
+  type('Asha gave me 1000 rupees.');await tick();
   assert.equal(f.$('sharedLedgerTitle').textContent,'Review received payment · Tennis');
   f.$('closeSharedLedger').onclick();f.$('closeSharedDetail').onclick();
   f.screen.offerVoice('I paid 100 rupees for tea');

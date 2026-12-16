@@ -63,13 +63,12 @@
       </section>
       <section class="speak-panel" aria-label="Speak an entry">
         <p class="speak-line personal-heading">“Maine <span class="hl">₹900</span> dinner ke liye diye, <span class="hl hl-a">sab mein barabar</span>.”</p>
-        <button id="addExpenseButton" class="button primary" aria-describedby="pageVoicePrivacy pageVoiceStatus" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg><span id="pageVoiceLabel">Tap to speak</span></button>
+        <button id="addExpenseButton" class="button primary" aria-describedby="pageVoicePrivacy pageVoiceStatus"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg><span id="pageVoiceLabel">Dictate or type</span></button>
         <p id="pageVoiceStatus" class="field-hint" role="status" aria-live="polite" hidden></p>
-        <div id="pageVoiceWords" class="live-words" hidden><p class="eyebrow">HEARING</p><p id="pageVoiceText"></p><p id="pageVoiceHindi" class="hindi-words" lang="hi"></p></div>
         <div class="speak-notes">
-          <details class="speak-more"><summary><span id="pageVoicePrivacy">Speak English, Hindi or Hinglish</span> <span class="more">Read more</span><span class="less">Read less</span></summary><p class="field-hint">Speech uses external services; review before saving. Personal voice diagnostics keep transcribed words and review actions in a private seven-day window.</p></details>
+          <details class="speak-more"><summary><span id="pageVoicePrivacy">Dictate with Wispr Flow</span> <span class="more">Read more</span><span class="less">Read less</span></summary><p class="field-hint">Dictate English, Hindi or Hinglish, then review your words before saving. Personal voice diagnostics keep transcribed words and review actions in a private seven-day window.</p></details>
           <button id="typeCommand" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14h8"/></svg>Type instead</button>
-          <details class="voice-privacy"><summary>Voice &amp; privacy</summary><p class="field-hint">Groq voice transcription sends your completed recording to Groq. The app does not store audio. Browser dictation is used when Groq is not configured and may use an external speech service. Groq interpretation also receives your words and relevant group/member names; processing may occur outside India. Personal voice words and review actions are kept privately for seven days for troubleshooting. On first use, allow microphone access, then tap again if the prompt interrupts.</p></details>
+          <details class="voice-privacy"><summary>Voice &amp; privacy</summary><p class="field-hint">Wispr Flow handles dictation on your device and inserts text for you to review. Voice Split receives the text. Groq interpretation may receive your submitted words and relevant group or member names, and may process them outside India. Personal command words and review actions are kept privately for seven days for troubleshooting.</p></details>
         </div>
       </section>
       <section id="groupDirectory" class="group-directory" aria-label="Your groups">
@@ -192,10 +191,8 @@
   </dialog>
   <dialog id="sharedVoiceDialog" aria-labelledby="groupVoiceTitle">
     <div class="dialog-heading"><div><p class="eyebrow">Group voice</p><h2 id="groupVoiceTitle"></h2></div><button id="closeGroupVoice" class="icon-button" type="button" aria-label="Cancel and return to group">×</button></div>
-    <p id="groupVoiceStatus" class="field-hint" role="status"></p>
-    <div id="groupVoiceControls" class="shared-actions"><button id="stopGroupVoice" class="button primary" type="button">Stop and review</button><button id="typeGroupVoice" class="text-button" type="button">Type instead</button></div>
-    <button id="retryGroupRecording" class="button" type="button" hidden>Retry this recording</button>
-    <form id="groupVoiceForm" hidden><label for="groupVoiceCommand">What would you like to do?</label><textarea id="groupVoiceCommand" rows="3" maxlength="800" required></textarea><button class="button primary full" type="submit">Review</button></form>
+    <p id="groupVoiceStatus" class="field-hint">Use your Wispr Flow shortcut, iPhone keyboard or Android bubble in the field below. Check your words before selecting Review.</p>
+    <form id="groupVoiceForm"><label for="groupVoiceCommand">What would you like to do?</label><textarea id="groupVoiceCommand" aria-describedby="groupVoiceStatus" rows="3" required></textarea><button class="button primary full" type="submit">Review</button></form>
   </dialog>
   <dialog id="sharedLedgerDialog" aria-labelledby="sharedLedgerTitle">
     <div class="dialog-heading"><h2 id="sharedLedgerTitle">Expenses and balances</h2><button id="closeSharedLedger" class="icon-button" type="button" aria-label="Close ledger">×</button></div>
@@ -279,10 +276,9 @@
     <label for="receiptPayer">Paid by</label><select id="receiptPayer"></select>
     <fieldset id="receiptPeople" class="receipt-people"></fieldset>
     <form id="receiptWordsForm" class="receipt-words-form">
-      <label for="receiptWords">Say or type who had what</label>
-      <button id="retryReceiptRecording" class="button" type="button" hidden>Retry this recording</button>
-      <div class="receipt-words"><input id="receiptWords" maxlength="800" autocomplete="off" placeholder="Alcohol sirf main aur Asha piyenge, Kabir veg hai"><button id="receiptVoice" class="button" type="button" aria-label="Speak who had what">🎤</button><button class="button" type="submit">Apply</button></div>
-      <p id="receiptWordsStatus" class="field-hint" role="status" aria-live="polite">For example “Priya veg hai”, “Kabir doesn’t drink” or “Prawn curry sirf Asha aur main ne khaya”. You can also read amounts, say who paid, and correct a line. 🎤 uses the configured speech service, which may send audio outside this device. Nothing is saved until Good to go.</p>
+      <label for="receiptWords">Dictate or type who had what</label>
+      <div class="receipt-words"><input id="receiptWords" aria-describedby="receiptWordsStatus" autocomplete="off" placeholder="Alcohol sirf main aur Asha piyenge, Kabir veg hai"><button class="button" type="submit">Apply</button></div>
+      <p id="receiptWordsStatus" class="field-hint" role="status" aria-live="polite">For example “Priya veg hai”, “Kabir doesn’t drink” or “Prawn curry sirf Asha aur main ne khaya”. You can also read amounts, say who paid, and correct a line. Use Wispr Flow in the field above and check your words before applying. Nothing is saved until Good to go.</p>
     </form>
     <h3 class="receipt-heading">Bill lines</h3>
     <ol id="receiptItems" class="receipt-items"></ol>
@@ -350,9 +346,8 @@
       <section id="batchReview" hidden aria-label="Review all expenses"><form id="batchForm" novalidate><div id="batchExpenses"></div><p id="batchError" class="field-hint" role="alert"></p><button id="updateBatch" class="button full" type="submit">Update review</button></form><p class="field-hint">Nothing is saved until you choose Good to go. All expenses are saved together.</p><button id="confirmBatch" class="button primary full" type="button">Good to go</button></section>
       <section id="savePreview" hidden aria-label="Review expense"><p class="eyebrow">REVIEW YOUR EXPENSE</p><p id="previewSummary"></p><div id="previewShares"></div><details id="previewWordsDetails" class="preview-words" hidden><summary>How your words were read</summary><p id="previewWords"></p><p id="previewHindi" class="hindi-words" lang="hi" hidden></p><p class="field-hint word-key"><mark class="w-amount">amount</mark> <mark class="w-payer">paid</mark> <mark class="w-person">person</mark> <mark class="w-rest">the rest</mark> <mark class="w-what">for</mark></p></details><p class="field-hint" id="roundingNote">Any leftover paise go to the payer if included, otherwise the first participant.</p><div class="preview-actions"><button id="confirmExpense" class="button primary full">Good to go</button><button id="backToEntry" class="text-button">Edit details</button></div></section>
 
-      <p id="voiceHint" class="field-hint">Tap the microphone, wait for “Speak now”, speak, then tap again. English, Hindi and Hinglish words are supported; check the transcript.</p>
-      <section id="micPrivacy" class="composer-notice" hidden><p>When configured, this app records your microphone temporarily and sends it to Groq for transcription, without storing it. Processing may occur outside India. Otherwise browser dictation may use an external speech service. Internet access is required. On first use, allow microphone access, then tap again if the permission prompt interrupts. Hinglish accuracy varies.</p><button id="allowMicrophone" class="button" type="button">Enable voice</button><button id="keepTyping" class="text-button" type="button">Keep typing</button></section>
-      <details id="transcriptDetails" open><summary>Edit words or type a command</summary><form id="transcriptForm"><label for="transcript">Your words</label><textarea id="transcript" rows="3" maxlength="800" placeholder="Create a group called Goa trip with Priya and Rahul Sharma."></textarea><p id="transcriptHindi" class="hindi-words" lang="hi" hidden></p><button id="useTranscript" class="button full" type="submit">Continue</button></form></details>
+      <p id="voiceHint" class="field-hint" aria-live="polite">Use your Wispr Flow shortcut, iPhone keyboard or Android bubble in this field. Check names and amounts before continuing.</p>
+      <details id="transcriptDetails" open><summary>Edit words or type a command</summary><form id="transcriptForm"><label for="transcript">Your words</label><textarea id="transcript" aria-describedby="voiceHint" rows="3" placeholder="Create a group called Goa trip with Priya and Rahul Sharma."></textarea><p id="transcriptHindi" class="hindi-words" lang="hi" hidden></p><button id="useTranscript" class="button full" type="submit">Continue</button></form></details>
     </section>
     <button id="manualExpense" class="text-button" type="button">Enter expense manually</button>
     <details id="manualDetails"><summary>Enter details manually</summary><form id="commandForm">
@@ -365,10 +360,7 @@
     </form></details>
     </div>
     <div class="voice-actions" id="voiceDock">
-      <p id="voiceStatus" class="field-hint" role="status" aria-live="polite"></p>
       <button id="cancelEntry" type="button" class="text-button">Cancel entry</button>
-      <button id="retryRecording" class="button" type="button" hidden>Retry this recording</button>
-      <button id="startVoice" type="button" class="button primary" aria-describedby="voiceHint voiceStatus" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg><span id="holdVoiceLabel">Tap to speak</span></button>
     </div>
   </dialog>
   <dialog data-paused-business inert id="khataDialog" aria-labelledby="khataDialogHeading" aria-describedby="khataSafety">
@@ -505,7 +497,7 @@
     <div class="dialog-heading"><h2 id="aboutHeading">About Voice Split</h2><button id="closeAboutButton" class="icon-button" aria-label="Close about">×</button></div>
     <p>Say an expense. Check the split. Keep everyone’s balance clear.</p>
     <p>Create a group, invite friends by @username, and review each expense before saving. Only joined members can access shared expenses.</p>
-    <details><summary>Voice &amp; privacy</summary><p>Use English, Hindi or Hinglish, or type instead. Speech and interpretation use external services, which may process data outside India. Audio is not stored by this app. Personal voice words and review actions are kept privately for seven days for troubleshooting. Spoken Hindi and Hinglish use editable Latin letters; typed Hindi keeps Devanagari.</p><p>Shared expenses sync with your account. Unsaved reviews may be kept in this tab.</p></details>
+    <details><summary>Voice &amp; privacy</summary><p>Use Wispr Flow to dictate English, Hindi or Hinglish into editable fields. Voice Split receives text. Submitted words may be sent to Groq for interpretation outside India. Personal command words and review actions are kept privately for seven days for troubleshooting.</p><p>Shared expenses sync with your account. Unsaved reviews may be kept in this tab.</p></details>
     <details><summary>Settling up</summary><p>The payer can report a payment for the recipient to confirm. The recipient can also record money they have received. Review the person and amount first. Voice Split records the payment; any money transfer happens in your own payment app. Payment QR sharing is optional.</p></details>
     <details><summary>Device data &amp; backup</summary>
 <details id="localGroups" class="local-groups"><summary>Device-only groups</summary><p class="field-hint">An optional ledger saved in this browser. Sample groups are for practice; these groups do not invite friends or sync with your account.</p><button id="createLocalGroup" class="text-button" type="button">Create a device-only group</button><div id="groupCards"></div></details>

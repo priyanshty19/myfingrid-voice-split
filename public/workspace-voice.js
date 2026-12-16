@@ -144,6 +144,7 @@ export function workspaceIntent(text){
 }
 const NEW_GROUP='new-group',EXPENSE_ROUTES=['expense','aiExpense','aiBatch'];
 const confirmations={group:/^(?:confirm group|group save karo|ग्रुप सेव करो)$/iu,members:/^(?:confirm members|members save karo|सदस्य सेव करो)$/iu};
+export const isWorkspaceConfirmation = text => isConfirm(text)||Object.values(confirmations).some(regex=>regex.test(clean(text)));
 const words={
   welcome:['What would you like to do? Create a group, add members, add an expense or check balances.','क्या करना है? ग्रुप बनाएं, सदस्य जोड़ें, खर्च जोड़ें या बैलेंस देखें।'],
   groupName:['What should the group be called?','ग्रुप का नाम क्या रखें?'],
@@ -272,7 +273,7 @@ export class WorkspaceFlow extends VoiceFlow {
     return {batchPreview:true};
   }
   receiveSpeech(text,confidence,ticket){
-    if(ticket?.generation===this.generation&&!this.pending&&!['saving','saved','cancelled'].includes(this.phase)&&!isConfirm(text)&&!isCancel(text)&&!Object.values(confirmations).some(regex=>regex.test(clean(text)))&&(confidence===null||!Number.isFinite(confidence)||confidence<.65)){
+    if(ticket?.generation===this.generation&&!this.pending&&!['saving','saved','cancelled'].includes(this.phase)&&!isWorkspaceConfirmation(text)&&!isCancel(text)&&(confidence===null||!Number.isFinite(confidence)||confidence<.65)){
       // A complete tentative preview lets the same explicit click approve the words and the result.
       const before=structuredClone({...this}),candidate=Object.assign(Object.create(Object.getPrototypeOf(this)),structuredClone(before));
       const action=candidate.submit(text,ticket);
@@ -465,7 +466,7 @@ export class WorkspaceFlow extends VoiceFlow {
       }
       return super.submit(text,ticket,skipGroup||this.contextGroup);
     }
-    if(isConfirm(text)||Object.values(confirmations).some(regex=>regex.test(clean(text)))){
+    if(isWorkspaceConfirmation(text)){
       if(this.operation&&confirmations[this.mode]?.test(clean(text))&&this.phase==='preview'&&ticket.phase==='preview'&&ticket.revision===this.revision){this.phase='saving';return {saveWorkspace:true,operation:structuredClone(this.operation)};}
       this.message=prompt('early',this.language);return {};
     }

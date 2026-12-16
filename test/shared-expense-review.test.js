@@ -149,15 +149,20 @@ test('review correction dates and exact-split tips use existing date and share r
   const changed={...itemFromRow({...exact,...patch},group),groupId:group.id};
   assert.deepEqual(validateDraft(changed,[group]).map(p=>p.amount),[66000,33000]);
 });
-test('a group correction microphone preserves the original review on cancellation and ignores late results',()=>{
-  const f=fixture();let captured,delivered,back=0;
-  const voice=createSharedVoiceDialog({doc:f.doc,openDialog:d=>{d.open=true;},getOwner:()=>actor,
-    language:()=>'en',speech:{supported:true,start(_lang,ticket){captured=ticket;},stop(){}},
+test('a group command preserves the original review on cancellation and checks the active account',()=>{
+  const f=fixture();let delivered,back=0,owner=actor;
+  const voice=createSharedVoiceDialog({doc:f.doc,openDialog:d=>{d.open=true;},getOwner:()=>owner,
     review(){throw Error('Unexpected new expense route');},returnToGroup(){throw Error('Unexpected loss of review');}});
   const callbacks={onReview:result=>{delivered=result.text;},onCancel:()=>{back++;}};
-  voice.open(group.id,group.name,callbacks);const stale=captured;f.get('closeGroupVoice').onclick();
-  assert.equal(back,1);voice.open(group.id,group.name,callbacks);voice.receive(stale,'late words');assert.equal(delivered,undefined);
-  voice.receive(captured,'Change the second expense to 600');assert.equal(delivered,'Change the second expense to 600');assert.equal(back,1);
+  const submit=()=>f.get('groupVoiceForm').onsubmit({preventDefault(){}});
+  voice.open(group.id,group.name,callbacks);
+  f.get('groupVoiceCommand').value='Cancel this draft';
+  f.get('closeGroupVoice').onclick();
+  assert.equal(back,1);assert.equal(f.get('groupVoiceCommand').value,'');submit();assert.equal(delivered,undefined);
+  voice.open(group.id,group.name,callbacks);
+  f.get('groupVoiceCommand').value='Change the second expense to 600';
+  owner='another-account';submit();assert.equal(delivered,undefined);
+  owner=actor;submit();assert.equal(delivered,'Change the second expense to 600');assert.equal(back,1);
 });
 
 test('repayment clarification preserves a partial amount below the debt, and missing amounts require an entry',async()=>{
